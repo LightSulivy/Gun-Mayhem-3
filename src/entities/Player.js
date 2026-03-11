@@ -2,7 +2,7 @@
  * Player — Entité joueur.
  * 
  * Représente un personnage jouable dans l'arène.
- * Gère le mouvement, le saut, le double saut, et la détection de direction.
+ * Gère le mouvement, le saut, le double saut, le tir, et les armes.
  * 
  * Hérite de Phaser.Physics.Arcade.Sprite pour bénéficier de :
  * - La physique arcade (gravité, vélocité, collisions)
@@ -14,12 +14,15 @@
  *   // Dans la game loop :
  *   player.handleInput(inputState);
  * 
+ * Phase 2 : Ajout du système de tir + armes.
+ * 
  * @class Player
  * @extends Phaser.Physics.Arcade.Sprite
  */
 
 import Phaser from 'phaser';
-import { PLAYER, KILL_ZONE } from '../config.js';
+import { PLAYER, KILL_ZONE, WEAPONS } from '../config.js';
+import { Weapon } from './Weapon.js';
 
 export class Player extends Phaser.Physics.Arcade.Sprite {
   /**
@@ -58,6 +61,12 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     /** @type {boolean} Le bouton saut était-il déjà pressé ? (pour détecter le front montant) */
     this._jumpPressed = false;
 
+    /** @type {Weapon} Arme actuellement équipée */
+    this.currentWeapon = new Weapon('pistol');
+
+    /** @type {boolean} Le bouton tir est-il maintenu ? */
+    this._shootHeld = false;
+
     // ── Ajouter le sprite à la scène et à la physique ──
     scene.add.existing(this);
     scene.physics.add.existing(this);
@@ -86,6 +95,15 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       stroke: '#000000',
       strokeThickness: 3,
     }).setOrigin(0.5);
+
+    // ── Indicateur d'arme (petit texte sous le nametag) ──
+    this.weaponText = scene.add.text(x, y + PLAYER.HEIGHT / 2 + 8, '', {
+      fontFamily: 'Outfit',
+      fontSize: '10px',
+      color: '#9ca3af',
+      stroke: '#000000',
+      strokeThickness: 2,
+    }).setOrigin(0.5).setAlpha(0);
   }
 
   /**
@@ -97,7 +115,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
    * @param {boolean} input.right - Se déplacer à droite
    * @param {boolean} input.jump - Sauter
    * @param {boolean} input.down - Descendre (futur : traverser plateforme)
-   * @param {boolean} input.shoot - Tirer (Phase 2)
+   * @param {boolean} input.shoot - Tirer
    */
   handleInput(input) {
     if (!this.isAlive) return;
@@ -133,6 +151,11 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     }
     this._jumpPressed = input.jump;
 
+    // ── Tir ──
+    if (input.shoot) {
+      this.shoot();
+    }
+
     // ── Mise à jour des indicateurs visuels ──
     this.updateVisuals();
 
@@ -162,12 +185,114 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   }
 
   /**
+   * Tente de tirer avec l'arme actuelle.
+   * Vérifie la cadence de tir et les munitions.
+   * Si l'arme est vide, revient automatiquement au pistolet.
+   */
+  shoot() {
+    const currentTime = this.scene.time.now;
+
+    if (!this.currentWeapon.canFire(currentTime)) return;
+
+    // Consommer la munition
+    const isEmpty = this.currentWeapon.fire(currentTime);
+
+    // Calculer le point d'origine du tir (devant le joueur)
+    const direction = this.facingRight ? 1 : -1;
+    const fireX = this.x + direction * (PLAYER.WIDTH / 2 + 5);
+    const fireY = this.y - 5; // Légèrement au-dessus du centre
+
+    // Angle de base (0° = droite, 180° = gauche)
+    const baseAngle = this.facingRight ? 0 : 180;
+
+    // Récupérer les angles de dispersion
+    const fireAngles = this.currentWeapon.getFireAngles();
+
+    // Créer un projectile pour chaque angle
+    fireAngles.forEach(angleOffset => {
+      let finalAngle = baseAngle + angleOffset;
+      
+      // Ajouter un léger aléa pour le SMG
+      if (this.currentWeapon.type === 'smg') {
+        finalAngle += Phaser.Math.Between(-3, 3);
+      }
+
+      // Demander à la GameScene de spawner le projectile
+      this.scene.events.emit('fire-projectile', {
+        x: fireX,
+        y: fireY,
+        angle: finalAngle,
+        weapon: this.currentWeapon,
+        owner: this,
+      });
+    });
+
+    // Effet de muzzle flash
+    this.createMuzzleFlash(fireX, fireY);
+
+    // Léger recul sur le tireur
+    this.setVelocityX(this.body.velocity.x - direction * 30);
+
+    // Si l'arme est vide, revenir au pistolet
+    if (isEmpty) {
+      this.scene.time.delayedCall(200, () => {
+        this.equipWeapon(new Weapon('pistol'));
+      });
+    }
+  }
+
+  /**
+   * Crée un effet visuel de flash au bout de l'arme.
+   * 
+   * @param {number} x - Position X du flash
+   * @param {number} y - Position Y du flash
+   */
+  createMuzzleFlash(x, y) {
+    if (!this.scene.textures.exists('muzzle_flash')) return;
+
+    const flash = this.scene.add.image(x, y, 'muzzle_flash')
+      .setBlendMode('ADD')
+      .setScale(1.5)
+      .setDepth(10);
+
+    this.scene.tweens.add({
+      targets: flash,
+      alpha: 0,
+      scale: 2.5,
+      duration: 100,
+      onComplete: () => flash.destroy(),
+    });
+  }
+
+  /**
+   * Équipe une nouvelle arme.
+   * 
+   * @param {Weapon} weapon - La nouvelle arme à équiper
+   */
+  equipWeapon(weapon) {
+    this.currentWeapon = weapon;
+
+    // Afficher le nom de l'arme brièvement si ce n'est pas le pistolet
+    if (weapon.type !== 'pistol') {
+      this.weaponText.setText(weapon.displayName);
+      this.weaponText.setAlpha(1);
+      this.scene.tweens.add({
+        targets: this.weaponText,
+        alpha: 0,
+        duration: 500,
+        delay: 1500,
+      });
+    }
+  }
+
+  /**
    * Met à jour la position du nametag et du pourcentage au-dessus du joueur.
    */
   updateVisuals() {
     this.nameTag.setPosition(this.x, this.y - 45);
     this.percentText.setPosition(this.x, this.y - 28);
     this.percentText.setText(`${this.knockbackPercent}%`);
+    this.weaponText.setPosition(this.x, this.y + PLAYER.HEIGHT / 2 + 10);
 
     // Couleur du pourcentage : blanc → jaune → rouge selon le %
     if (this.knockbackPercent < 50) {
@@ -227,6 +352,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   /**
    * Réapparaît à un point de spawn aléatoire.
    * Temporairement invincible.
+   * Revient au pistolet de base.
    */
   respawn() {
     const arenaConfig = this.scene.arenaConfig;
@@ -238,6 +364,9 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.knockbackPercent = 0;
     this.jumpsRemaining = PLAYER.MAX_JUMPS;
     this.isAlive = true;
+
+    // Revenir au pistolet
+    this.currentWeapon = new Weapon('pistol');
 
     // Invincibilité temporaire
     this.isInvincible = true;
@@ -256,6 +385,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.body.enable = false;
     this.nameTag.setVisible(false);
     this.percentText.setVisible(false);
+    this.weaponText.setVisible(false);
 
     this.scene.events.emit('player-eliminated', {
       player: this,
@@ -268,6 +398,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   destroy(fromScene) {
     if (this.nameTag) this.nameTag.destroy();
     if (this.percentText) this.percentText.destroy();
+    if (this.weaponText) this.weaponText.destroy();
     super.destroy(fromScene);
   }
 }

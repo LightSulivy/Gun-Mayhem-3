@@ -5,6 +5,7 @@
  * - Vies restantes de chaque joueur (icônes)
  * - Pourcentage de knockback
  * - Nom/couleur du joueur
+ * - Arme actuelle et munitions (Phase 2)
  * 
  * Le HUD se positionne en bas de l'écran, avec un panneau par joueur.
  * 
@@ -39,11 +40,11 @@ export class HUD extends Phaser.GameObjects.Container {
    * Disposés horizontalement en bas de l'écran.
    */
   createPanels() {
-    const panelWidth = 200;
-    const panelHeight = 70;
+    const panelWidth = 220;
+    const panelHeight = 80;
     const totalWidth = this.players.length * panelWidth + (this.players.length - 1) * 20;
     const startX = (GAME_WIDTH - totalWidth) / 2;
-    const y = GAME_HEIGHT - panelHeight - 16;
+    const y = GAME_HEIGHT - panelHeight - 12;
 
     this.players.forEach((player, index) => {
       const x = startX + index * (panelWidth + 20);
@@ -81,7 +82,7 @@ export class HUD extends Phaser.GameObjects.Container {
     this.add(colorBar);
 
     // Nom du joueur
-    const nameText = this.scene.add.text(x + 20, y + 8, `P${player.playerIndex + 1}`, {
+    const nameText = this.scene.add.text(x + 20, y + 6, `P${player.playerIndex + 1}`, {
       fontFamily: 'Outfit',
       fontSize: '16px',
       fontStyle: 'bold',
@@ -90,7 +91,7 @@ export class HUD extends Phaser.GameObjects.Container {
     this.add(nameText);
 
     // Pourcentage de knockback (gros)
-    const percentText = this.scene.add.text(x + width - 16, y + height / 2, '0%', {
+    const percentText = this.scene.add.text(x + width - 16, y + 18, '0%', {
       fontFamily: 'Outfit',
       fontSize: '28px',
       fontStyle: 'bold',
@@ -99,16 +100,32 @@ export class HUD extends Phaser.GameObjects.Container {
     this.add(percentText);
 
     // Icônes de vies (petits carrés)
-    const livesContainer = this.scene.add.container(x + 20, y + 35);
+    const livesContainer = this.scene.add.container(x + 20, y + 32);
     const livesIcons = [];
     for (let i = 0; i < PLAYER.LIVES; i++) {
       const lifeIcon = this.scene.add.graphics();
       lifeIcon.fillStyle(color, 1);
-      lifeIcon.fillRoundedRect(i * 22, 0, 18, 18, 4);
+      lifeIcon.fillRoundedRect(i * 20, 0, 16, 16, 3);
       livesContainer.add(lifeIcon);
       livesIcons.push(lifeIcon);
     }
     this.add(livesContainer);
+
+    // Texte de l'arme actuelle (Phase 2)
+    const weaponText = this.scene.add.text(x + 20, y + height - 20, 'Pistolet', {
+      fontFamily: 'Outfit',
+      fontSize: '11px',
+      color: '#9ca3af',
+    });
+    this.add(weaponText);
+
+    // Texte des munitions
+    const ammoText = this.scene.add.text(x + width - 16, y + height - 20, '∞', {
+      fontFamily: 'Outfit',
+      fontSize: '11px',
+      color: '#9ca3af',
+    }).setOrigin(1, 0);
+    this.add(ammoText);
 
     return {
       bg,
@@ -116,6 +133,8 @@ export class HUD extends Phaser.GameObjects.Container {
       percentText,
       livesIcons,
       livesContainer,
+      weaponText,
+      ammoText,
       player,
     };
   }
@@ -147,12 +166,33 @@ export class HUD extends Phaser.GameObjects.Container {
         icon.setAlpha(lifeIndex < player.lives ? 1 : 0.15);
       });
 
+      // Mettre à jour l'arme actuelle (Phase 2)
+      if (player.currentWeapon) {
+        panel.weaponText.setText(player.currentWeapon.displayName);
+
+        // Munitions
+        if (player.currentWeapon.ammo === -1) {
+          panel.ammoText.setText('∞');
+          panel.ammoText.setColor('#9ca3af');
+        } else {
+          panel.ammoText.setText(`${player.currentWeapon.ammo}/${player.currentWeapon.maxAmmo}`);
+          // Rouge si peu de munitions
+          if (player.currentWeapon.ammo <= 2) {
+            panel.ammoText.setColor('#ef4444');
+          } else {
+            panel.ammoText.setColor('#fbbf24');
+          }
+        }
+      }
+
       // Estomper le panneau si le joueur est éliminé
       if (!player.isAlive) {
         panel.bg.setAlpha(0.3);
         panel.nameText.setAlpha(0.3);
         panel.percentText.setAlpha(0.3);
         panel.livesContainer.setAlpha(0.3);
+        panel.weaponText.setAlpha(0.3);
+        panel.ammoText.setAlpha(0.3);
       }
     });
   }

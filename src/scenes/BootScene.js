@@ -6,16 +6,16 @@
  * - Afficher un écran de chargement
  * - Transitionner vers la GameScene
  * 
- * Note : En Phase 1, on génère les sprites procéduralement (rectangles colorés)
+ * Note : On génère les sprites procéduralement (formes géométriques)
  * pour pouvoir travailler sur le gameplay sans dépendre d'assets graphiques.
- * Les vrais sprites seront ajoutés plus tard.
+ * Les vrais sprites seront ajoutés en Phase 6.
  * 
  * @class BootScene
  * @extends Phaser.Scene
  */
 
 import Phaser from 'phaser';
-import { PLAYER } from '../config.js';
+import { PLAYER, WEAPONS } from '../config.js';
 
 export class BootScene extends Phaser.Scene {
   constructor() {
@@ -38,6 +38,9 @@ export class BootScene extends Phaser.Scene {
     this.generatePlayerTextures();
     this.generatePlatformTexture();
     this.generateBackgroundTexture();
+    this.generateProjectileTextures();
+    this.generateWeaponPickupTextures();
+    this.generateMuzzleFlashTexture();
 
     // Transition vers la scène de jeu
     this.scene.start('GameScene');
@@ -126,6 +129,115 @@ export class BootScene extends Phaser.Scene {
     }
 
     graphics.generateTexture('background', w, h);
+    graphics.destroy();
+  }
+
+  /**
+   * Génère les textures des projectiles pour chaque type d'arme.
+   * Chaque arme a un projectile de couleur et forme différente.
+   */
+  generateProjectileTextures() {
+    Object.entries(WEAPONS).forEach(([type, config]) => {
+      const graphics = this.add.graphics();
+      const size = config.projectileSize;
+      const canvasSize = size * 4;
+
+      if (type === 'rocket') {
+        // Roquette : forme allongée avec traînée
+        graphics.fillStyle(config.projectileColor, 1);
+        graphics.fillRoundedRect(canvasSize / 2 - size * 1.5, canvasSize / 2 - size / 2, size * 3, size, size / 2);
+        // Flamme à l'arrière
+        graphics.fillStyle(0xfbbf24, 0.8);
+        graphics.fillTriangle(
+          canvasSize / 2 - size * 1.5, canvasSize / 2 - size / 2,
+          canvasSize / 2 - size * 1.5, canvasSize / 2 + size / 2,
+          canvasSize / 2 - size * 2.5, canvasSize / 2
+        );
+      } else if (type === 'shotgun') {
+        // Plombs : petit cercle
+        graphics.fillStyle(config.projectileColor, 1);
+        graphics.fillCircle(canvasSize / 2, canvasSize / 2, size);
+        // Glow
+        graphics.fillStyle(config.projectileColor, 0.3);
+        graphics.fillCircle(canvasSize / 2, canvasSize / 2, size * 1.8);
+      } else if (type === 'smg') {
+        // SMG : petit tiret rapide
+        graphics.fillStyle(config.projectileColor, 1);
+        graphics.fillRoundedRect(canvasSize / 2 - size, canvasSize / 2 - size / 2, size * 2, size, size / 2);
+        // Glow
+        graphics.fillStyle(config.projectileColor, 0.2);
+        graphics.fillRoundedRect(canvasSize / 2 - size * 1.5, canvasSize / 2 - size, size * 3, size * 2, size);
+      } else {
+        // Pistolet : cercle lumineux
+        graphics.fillStyle(config.projectileColor, 1);
+        graphics.fillCircle(canvasSize / 2, canvasSize / 2, size);
+        // Glow autour
+        graphics.fillStyle(config.projectileColor, 0.3);
+        graphics.fillCircle(canvasSize / 2, canvasSize / 2, size * 2);
+      }
+
+      graphics.generateTexture(`bullet_${type}`, canvasSize, canvasSize);
+      graphics.destroy();
+    });
+  }
+
+  /**
+   * Génère les textures des pickups d'armes au sol.
+   * Icônes simples mais reconnaissables.
+   */
+  generateWeaponPickupTextures() {
+    Object.entries(WEAPONS).forEach(([type, config]) => {
+      if (type === 'pistol') return; // Le pistolet n'est pas un pickup
+
+      const graphics = this.add.graphics();
+      const s = 32; // Taille du sprite
+
+      // Fond de la boîte
+      graphics.fillStyle(0x1e1e38, 0.9);
+      graphics.fillRoundedRect(0, 0, s, s, 6);
+      graphics.lineStyle(2, config.projectileColor, 0.8);
+      graphics.strokeRoundedRect(0, 0, s, s, 6);
+
+      // Icône de l'arme (simplifiée)
+      graphics.fillStyle(config.projectileColor, 1);
+      if (type === 'shotgun') {
+        // Deux tubes
+        graphics.fillRect(6, 12, 20, 3);
+        graphics.fillRect(6, 17, 20, 3);
+        graphics.fillRect(4, 10, 4, 12);
+      } else if (type === 'rocket') {
+        // Tube large avec pointe
+        graphics.fillRect(6, 13, 18, 6);
+        graphics.fillTriangle(24, 13, 24, 19, 28, 16);
+        graphics.fillRect(4, 11, 4, 10);
+      } else if (type === 'smg') {
+        // Forme compacte
+        graphics.fillRect(8, 12, 16, 4);
+        graphics.fillRect(8, 16, 6, 6);
+        graphics.fillRect(6, 10, 4, 8);
+      }
+
+      graphics.generateTexture(`weapon_${type}`, s, s);
+      graphics.destroy();
+    });
+  }
+
+  /**
+   * Génère la texture du flash de tir (muzzle flash).
+   */
+  generateMuzzleFlashTexture() {
+    const graphics = this.add.graphics();
+    const size = 16;
+
+    // Étoile brillante
+    graphics.fillStyle(0xffffff, 1);
+    graphics.fillCircle(size / 2, size / 2, 3);
+    graphics.fillStyle(0xfbbf24, 0.6);
+    graphics.fillCircle(size / 2, size / 2, 6);
+    graphics.fillStyle(0xfbbf24, 0.2);
+    graphics.fillCircle(size / 2, size / 2, 8);
+
+    graphics.generateTexture('muzzle_flash', size, size);
     graphics.destroy();
   }
 }

@@ -1,8 +1,8 @@
 # 🎮 Gun Mayhem 3 — Architecture & Documentation Technique
 
 > **Dernière mise à jour** : 2026-03-11
-> **Phase actuelle** : Phase 1 — Fondations & Prototype (non démarrée)
-> **État du projet** : Initialisation
+> **Phase actuelle** : Phase 2 — Combat & Armes (en test)
+> **État du projet** : Phase 1 terminée, Phase 2 implémentée
 
 ---
 
@@ -192,13 +192,15 @@ HUD.update() (met à jour l'affichage)
 
 Les objets communiquent via le **système d'événements de Phaser** (`this.scene.events`) :
 
-| Événement | Émetteur | Récepteur | Données |
-|-----------|----------|-----------|---------|
-| `player-hit` | Projectile | KnockbackSystem | `{ player, knockback, direction }` |
-| `player-eliminated` | GameScene | HUD, ResultScene | `{ player, eliminatedBy }` |
-| `weapon-pickup` | Player | WeaponSystem, HUD | `{ player, weapon }` |
-| `round-end` | GameScene | ResultScene | `{ winner, scores }` |
-| `player-spawn` | GameScene | HUD | `{ player, position }` |
+| Événement | Émetteur | Récepteur | Données | Phase |
+|-----------|----------|-----------|---------|-------|
+| `fire-projectile` | Player.shoot() | GameScene | `{ x, y, angle, weapon, owner }` | ✅ P2 |
+| `player-hit` | KnockbackSystem | GameScene | `{ player, attacker, damage, knockback }` | ✅ P2 |
+| `player-died` | Player.die() | GameScene | `{ player, livesRemaining }` | ✅ P1 |
+| `player-eliminated` | Player.eliminate() | GameScene | `{ player }` | ✅ P1 |
+| `weapon-pickup` | WeaponSystem | GameScene | `{ player, weapon }` | ✅ P2 |
+| `round-end` | GameScene | ResultScene | `{ winner, scores }` | 🔒 P6 |
+| `player-spawn` | GameScene | HUD | `{ player, position }` | 🔒 P4 |
 
 ---
 
@@ -339,22 +341,40 @@ InputManager
     et le passe à Player.update(input)
 ```
 
-### KnockbackSystem (`systems/KnockbackSystem.js`)
+### KnockbackSystem (`systems/KnockbackSystem.js`) — ✅ Implémenté Phase 2
 
 Gère le mécanisme central de Gun Mayhem : le **knockback**.
 
 ```
-Fonctionnement du Knockback :
-1. Un projectile touche un joueur
-2. Le knockbackPercent du joueur AUGMENTE (+damage du projectile)
-3. Le recul appliqué = knockbackForce × (1 + knockbackPercent/100) × KNOCKBACK_SCALING
-4. Plus le knockbackPercent est élevé, plus le joueur est envoyé loin
-5. Si le joueur sort de l'écran → perte d'une vie → respawn avec knockbackPercent remis à 0
+Fonctionnement du Knockback (IMPLÉMENTÉ) :
+1. Projectile overlap avec un joueur (détecté par Phaser physics)
+2. GameScene.onProjectileHitPlayer() → KnockbackSystem.applyHit(player, projectile)
+3. Le knockbackPercent du joueur AUGMENTE (+damage du projectile)
+4. Formule : force = knockbackForce × (1 + knockbackPercent / 100 × SCALING)
+   avec SCALING = 1.8 (config.js → KNOCKBACK.SCALING)
+5. Direction = vecteur joueur-projectile normalisé, avec biais vers le haut (dy ≤ -0.3)
+6. Boost vertical additionnel : VERTICAL_BOOST = 150
+7. Plus le % est élevé → plus le joueur est envoyé loin → plus facile à éjecter
+8. Si éjecté hors de la kill zone → Player.die() → respawn avec 0%
 
-C'est le même système que dans Super Smash Bros :
-- Pas de "points de vie" traditionnels
-- Le pourcentage ne tue pas directement
-- Il rend le joueur plus vulnérable à l'éjection
+Effets visuels au hit :
+- Flash blanc du joueur touché (80ms)
+- Burst de particules colorées selon l'arme
+- Camera shake proportionnel à la force
+```
+
+### WeaponSystem (`systems/WeaponSystem.js`) — ✅ Implémenté Phase 2
+
+Gère le spawn et ramassage des armes sur la map.
+
+```
+Fonctionnement du WeaponSystem :
+1. Après INITIAL_DELAY (5s), des armes apparaissent toutes les INTERVAL (8s)
+2. Maximum MAX_ON_MAP (2) armes simultanées
+3. Les armes spawnent au-dessus des plateformes, avec animation de flottement
+4. Quand un joueur touche un pickup (overlap) → il équipe la nouvelle arme
+5. Les pickups disparaissent après LIFETIME (15s)
+6. Quand une arme spéciale est vide → retour automatique au pistolet
 ```
 
 ---
@@ -443,35 +463,29 @@ Les arènes sont définies dans des fichiers de configuration JSON :
 
 ## ⚡ Configuration & Constantes
 
-Toutes les constantes de gameplay sont centralisées dans `src/config.js` :
+Toutes les constantes de gameplay sont centralisées dans `src/config.js`.
+Les exports principaux sont :
+
+| Export | Description |
+|--------|-------------|
+| `GAME_WIDTH`, `GAME_HEIGHT` | Dimensions du canvas (1280×720) |
+| `PLAYER` | Mouvement, saut, vies, couleurs |
+| `PHYSICS` | Gravité (900) |
+| `KILL_ZONE` | Limites de l'écran pour l'éjection |
+| `ARENAS` | Configuration des plateformes, spawns joueurs et armes |
+| `WEAPONS` | Statistiques de chaque arme (damage, knockback, fireRate, ammo...) |
+| `KNOCKBACK` | Constantes de scaling (1.8), max % (999), boost vertical (150) |
+| `WEAPON_SPAWN` | Timing des spawns d'armes (délai, intervalle, max, durée de vie) |
+| `KEY_BINDINGS` | Mapping des touches clavier par joueur |
+| `PHASER_CONFIG` | Configuration Phaser passée à `new Phaser.Game()` |
 
 ```javascript
-// Exemple de structure (sera implémenté en Phase 1)
-export const GAME_CONFIG = {
-  width: 1280,
-  height: 720,
-  gravity: 800,
-  
-  player: {
-    moveSpeed: 300,
-    jumpForce: -500,
-    maxJumps: 2,
-    lives: 3,
-    respawnInvincibilityMs: 2000,
-  },
-  
-  knockback: {
-    baseForce: 200,
-    scaling: 1.5,       // Multiplicateur : force × (1 + percent/100 × scaling)
-    maxPercent: 999,
-  },
-  
-  weapons: {
-    pistol:  { damage: 8,  knockback: 200, fireRate: 400,  ammo: -1, speed: 800  },
-    shotgun: { damage: 5,  knockback: 150, fireRate: 800,  ammo: 8,  speed: 600  },
-    rocket:  { damage: 25, knockback: 500, fireRate: 1200, ammo: 4,  speed: 400  },
-    smg:     { damage: 4,  knockback: 100, fireRate: 100,  ammo: 30, speed: 900  },
-  },
+// Valeurs actuelles des armes (implémentées)
+export const WEAPONS = {
+  pistol:  { damage: 8,  knockbackForce: 200, fireRate: 350,  ammo: -1, projectileSpeed: 800, projectileCount: 1 },
+  shotgun: { damage: 6,  knockbackForce: 180, fireRate: 700,  ammo: 8,  projectileSpeed: 650, projectileCount: 5, spread: 30 },
+  rocket:  { damage: 25, knockbackForce: 450, fireRate: 1100, ammo: 4,  projectileSpeed: 420, projectileCount: 1 },
+  smg:     { damage: 4,  knockbackForce: 120, fireRate: 90,   ammo: 30, projectileSpeed: 900, projectileCount: 1, spread: 5 },
 };
 ```
 
@@ -520,20 +534,47 @@ npm run server
 | 2026-03-11 | Système de knockback % (style Smash Bros) | Gameplay plus dynamique que des HP classiques, fidèle à Gun Mayhem |
 | 2026-03-11 | Architecture Scènes + Entités + Systèmes | Séparation des responsabilités, extensible, facile à débugger |
 | 2026-03-11 | Inputs normalisés via InputManager | Permet de supporter clavier, manette, et réseau avec le même code |
+| 2026-03-11 | Textures procédurales (BootScene) | Permet de prototyper sans dépendre d'assets graphiques externes |
+| 2026-03-11 | Object pooling pour les projectiles | Évite le garbage collection, crucial pour le SMG (90ms entre tirs) |
+| 2026-03-11 | Événement `fire-projectile` (Player → GameScene) | Découple le Player de la gestion du pool de projectiles |
+| 2026-03-11 | Knockback avec biais vertical (dy ≤ -0.3) | Rend les éjections plus spectaculaires et fidèles au genre |
+| 2026-03-11 | WeaponSystem spawn sur plateformes | Les armes apparaissent logiquement sur les surfaces accessibles |
 
 ---
 
 ## 📜 Historique des phases
 
 ### Phase 1 — Fondations & Prototype
-- **Statut** : ⏳ Non démarrée
+- **Statut** : ✅ Terminée
 - **Objectif** : Un personnage qui se déplace et saute sur des plateformes
-- **Fichiers créés** : *(aucun pour l'instant)*
-- **Fichiers modifiés** : *(aucun pour l'instant)*
+- **Fichiers créés** :
+  - `index.html` — Point d'entrée HTML
+  - `vite.config.js` — Configuration Vite
+  - `package.json` — Dépendances (Phaser 3, Vite)
+  - `src/main.js` — Initialisation Phaser.Game
+  - `src/config.js` — Constantes de gameplay (PLAYER, PHYSICS, ARENAS, KEY_BINDINGS)
+  - `src/scenes/BootScene.js` — Génération textures procédurales (joueurs, plateformes, fond)
+  - `src/scenes/GameScene.js` — Scène de jeu (arène, joueurs, collisions, fin de round)
+  - `src/entities/Player.js` — Mouvement, saut, double saut, kill zone, respawn
+  - `src/systems/InputManager.js` — Normalisation clavier → format unifié
+  - `src/ui/HUD.js` — Panneaux par joueur (vies, knockback %)
+  - `.gitignore` — Exclusions git
+  - `ARCHITECTURE.md` — Ce fichier
 
 ### Phase 2 — Combat & Armes
-- **Statut** : 🔒 Non démarrée
-- **Objectif** : Système de tir, projectiles, knockback, éjection
+- **Statut** : ✅ Implémentée (en test)
+- **Objectif** : Système de tir, projectiles, knockback, éjection, spawn d'armes
+- **Fichiers créés** :
+  - `src/entities/Weapon.js` — Classe arme (4 types, cadence, munitions, spread)
+  - `src/entities/Projectile.js` — Projectile avec object pooling et auto-destruction
+  - `src/systems/KnockbackSystem.js` — Knockback style Smash Bros (% scaling, effets visuels)
+  - `src/systems/WeaponSystem.js` — Spawn/ramassage d'armes sur la map
+- **Fichiers modifiés** :
+  - `src/config.js` — Ajout WEAPONS, KNOCKBACK, WEAPON_SPAWN, weaponSpawns dans arène
+  - `src/scenes/BootScene.js` — Textures pour projectiles, pickups d'armes, muzzle flash
+  - `src/entities/Player.js` — Système de tir, équipement d'armes, muzzle flash
+  - `src/scenes/GameScene.js` — Pool de projectiles, collisions, intégration knockback+armes
+  - `src/ui/HUD.js` — Affichage arme actuelle + compteur de munitions
 
 ### Phase 3 — IA & Mode Solo
 - **Statut** : 🔒 Non démarrée
