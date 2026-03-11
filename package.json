@@ -1,0 +1,28 @@
+{
+  "name": "gun-mayhem-3",
+  "version": "1.0.0",
+  "description": "Gun Mayhem 3 — Jeu de plateforme/combat 2D multijoueur",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/LightSulivy/Gun-Mayhem-3.git"
+  },
+  "keywords": ["game", "phaser", "platformer", "multiplayer"],
+  "author": "LightSulivy",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/LightSulivy/Gun-Mayhem-3/issues"
+  },
+  "homepage": "https://github.com/LightSulivy/Gun-Mayhem-3#readme",
+  "dependencies": {
+    "phaser": "^3.90.0"
+  },
+  "devDependencies": {
+    "vite": "^6.4.1"
+  }
+}
