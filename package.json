@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "server": "node server/index.cjs",
     "build": "vite build",
     "preview": "vite preview"
   },
@@ -12,7 +13,12 @@
     "type": "git",
     "url": "git+https://github.com/LightSulivy/Gun-Mayhem-3.git"
   },
-  "keywords": ["game", "phaser", "platformer", "multiplayer"],
+  "keywords": [
+    "game",
+    "phaser",
+    "platformer",
+    "multiplayer"
+  ],
   "author": "LightSulivy",
   "license": "ISC",
   "bugs": {
@@ -20,7 +26,10 @@
   },
   "homepage": "https://github.com/LightSulivy/Gun-Mayhem-3#readme",
   "dependencies": {
-    "phaser": "^3.90.0"
+    "express": "^4.22.1",
+    "phaser": "^3.90.0",
+    "socket.io": "^4.8.3",
+    "socket.io-client": "^4.8.3"
   },
   "devDependencies": {
     "vite": "^6.4.1"

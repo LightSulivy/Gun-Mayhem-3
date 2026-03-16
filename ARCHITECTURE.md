@@ -1,8 +1,8 @@
 # 🎮 Gun Mayhem 3 — Architecture & Documentation Technique
 
-> **Dernière mise à jour** : 2026-03-11
-> **Phase actuelle** : Phase 2 — Combat & Armes (en test)
-> **État du projet** : Phase 1 terminée, Phase 2 implémentée
+> **Dernière mise à jour** : 2026-03-16
+> **Phase actuelle** : Phase 7 — UI/UX & Personnalisation (terminée)
+> **État du projet** : Menu Premium, Lobby interactif, Remapping de touches
 
 ---
 
@@ -94,7 +94,8 @@ Gun-Mayhem-3/
 │   │   ├── BootScene.js     # Chargement des assets, barre de progression
 │   │   ├── MenuScene.js     # Menu principal (jouer, options, crédits)
 │   │   ├── GameScene.js     # LA scène de jeu — cœur du gameplay
-│   │   ├── LobbyScene.js    # Lobby multijoueur (créer/rejoindre partie)
+│   │   ├── LobbyScene.js    # Configuration du match (Local/Online, Bots)
+│   │   ├── ControlsScene.js # Configuration des touches (Remapping + Save)
 │   │   └── ResultScene.js   # Écran de résultats (victoire/défaite)
 │   │
 │   ├── entities/            # Objets du jeu (tout ce qui "existe" dans l'arène)
@@ -119,10 +120,7 @@ Gun-Mayhem-3/
 │       └── NetworkEvents.js    # Constantes des événements réseau
 │
 └── server/                  # Code source du serveur (Phase 5)
-    ├── index.js             # Point d'entrée serveur — Express + Socket.io
-    ├── GameRoom.js          # Logique d'une room de jeu
-    ├── ServerPlayer.js      # État d'un joueur côté serveur
-    └── ServerPhysics.js     # Validation physique côté serveur (anti-triche)
+    └── index.cjs            # Point d'entrée serveur (CommonJS) — Express + Socket.io + Autorité
 ```
 
 > **Note** : Tous les fichiers ne sont pas encore créés. Ils seront ajoutés phase par phase. Les fichiers existants sont marqués dans la section [Historique des phases](#-historique-des-phases).
@@ -185,7 +183,7 @@ KnockbackSystem (applique recul si touché)
     ↓
 GameScene.update() (vérifie éliminations, score, fin de round)
     ↓
-HUD.update() (met à jour l'affichage)
+HUD.update() (met à jour l'affichage + Ping)
 ```
 
 ### Communication entre objets
@@ -220,7 +218,8 @@ update(time, delta) → Boucle de jeu, appelée ~60 fois/seconde
 | **BootScene** | `scenes/BootScene.js` | Charge tous les assets avec barre de progression | — | MenuScene |
 | **MenuScene** | `scenes/MenuScene.js` | Menu principal, sélection du mode de jeu | BootScene | GameScene ou LobbyScene |
 | **GameScene** | `scenes/GameScene.js` | Cœur du gameplay, toute l'action se passe ici | MenuScene | ResultScene |
-| **LobbyScene** | `scenes/LobbyScene.js` | Création/rejoindre une partie en ligne | MenuScene | GameScene |
+| **LobbyScene** | `scenes/LobbyScene.js` | Match setup (Type de joueur, difficulté bots, global diff) | MenuScene | GameScene |
+| **ControlsScene** | `scenes/ControlsScene.js` | Remapping des touches avec persistance localStorage | MenuScene | MenuScene |
 | **ResultScene** | `scenes/ResultScene.js` | Affiche les résultats, propose de rejouer | GameScene | MenuScene ou GameScene |
 
 ---
@@ -238,11 +237,14 @@ Player
 │   ├── lives           : number (vies restantes, défaut: 3)
 │   ├── knockbackPercent: number (0-999%, augmente quand touché, augmente le recul)
 │   ├── currentWeapon   : Weapon (arme actuellement équipée)
+│   ├── weaponSprite     : Phaser.GameObjects.Image (visuel de l'arme en main)
+│   ├── stunTimer       : number (ms restantes de perte de contrôle après un coup)
 │   ├── playerIndex     : number (0-3, identifie le joueur)
 │   ├── isGrounded      : boolean (sur le sol ?)
 │   ├── jumpsRemaining  : number (sauts restants, max: 2 pour double saut)
 │   ├── facingRight     : boolean (direction regardée)
-│   └── isAlive         : boolean
+│   ├── isAlive         : boolean
+│   └── offScreenIndicator: Phaser.GameObjects.Graphics (flèche pointeur quand hors map)
 │
 ├── Méthodes
 │   ├── update(input)        → Appelée chaque frame, applique les inputs
@@ -262,6 +264,35 @@ Player
     ├── MAX_JUMPS         : 2
     ├── BASE_KNOCKBACK    : 200
     └── KNOCKBACK_SCALING : 1.5 (multiplicateur basé sur knockbackPercent)
+```
+
+### Bot (`entities/Bot.js`) — ✅ Implémenté Phase 3
+
+Hérite de `Player` mais remplace les inputs matériels par une Intelligence Artificielle.
+
+```
+Bot (extends Player)
+├── Propriétés
+│   ├── isBot           : boolean (true)
+│   ├── state           : string ('IDLE' | 'APPROACH' | 'COLLECT_CRATE')
+│   ├── difficulty      : string ('easy' | 'normal' | 'hard')
+│   ├── simulatedInput  : Object (simule les touches du clavier)
+│   ├── targetPlayer    : Player | null (la cible actuelle)
+│   ├── targetCrate     : Sprite | null (crate d'arme ciblée)
+│   └── thinkTimer      : Phaser.Time.TimerEvent (boucle de réflexion 10Hz)
+│
+├── Méthodes
+│   ├── think()         → Machine à états simplifiée exécutée 10x/sec.
+│   ├── executeCombat() → Logique d'approche, maintien de distance et tir.
+│   ├── moveSafely()    → Déplacement avec détection de bord (Edge Detection).
+│   ├── manageGrenades()→ Lance des grenades périodiquement vers la cible.
+│   └── findNearestCrate()→ Cherche activement l'item le plus proche.
+│
+└── Comportements IA
+    ├── Edge Detection  : Stoppe net au bord d'une plateforme s'il n'y a pas de sol devant.
+    ├── Difficulté      : Ajuste la précision et la cadence de tir selon le mode choisi.
+    ├── Grenades        : Jet de projectiles paraboliques simple sans calcul de trajectoire.
+    └── Stratégie Crate : Abandonne le combat pour ramasser une arme si elle est proche.
 ```
 
 ### Weapon (`entities/Weapon.js`)
@@ -324,17 +355,17 @@ Normalise tous les types d'input en un format unifié.
 InputManager
 │
 ├── Entrées supportées
-│   ├── Clavier (joueur 1: ZQSD/Espace, joueur 2: Flèches/Enter)
-│   ├── Manette (Gamepad API)
+│   ├── Clavier (configuré pour P1, P2, P3 et P4 simultanément)
+│   ├── Manette (Gamepad API - *Prévu*)
 │   └── Réseau (commandes reçues du serveur, Phase 5)
 │
 ├── Format de sortie normalisé
 │   {
 │     left: boolean,      // Se déplacer à gauche
 │     right: boolean,     // Se déplacer à droite
-│     jump: boolean,      // Sauter (appui unique détecté)
-│     shoot: boolean,     // Tirer
-│     down: boolean       // Descendre d'une plateforme (traverse)
+│     up: boolean,        // Sauter AND Viser haut
+│     down: boolean,      // Descendre (traverser plateforme) AND Viser bas
+│     shoot: boolean      // Tirer
 │   }
 │
 └── Le GameScene récupère l'input normalisé pour chaque joueur
@@ -346,21 +377,23 @@ InputManager
 Gère le mécanisme central de Gun Mayhem : le **knockback**.
 
 ```
-Fonctionnement du Knockback (IMPLÉMENTÉ) :
+Fonctionnement du Knockback (STYLE GUN MAYHEM) :
 1. Projectile overlap avec un joueur (détecté par Phaser physics)
-2. GameScene.onProjectileHitPlayer() → KnockbackSystem.applyHit(player, projectile)
+2. **Hitstop** : Le jeu se fige pendant 30ms pour accentuer l'impact.
 3. Le knockbackPercent du joueur AUGMENTE (+damage du projectile)
-4. Formule : force = knockbackForce × (1 + knockbackPercent / 100 × SCALING)
-   avec SCALING = 1.8 (config.js → KNOCKBACK.SCALING)
-5. Direction = vecteur joueur-projectile normalisé, avec biais vers le haut (dy ≤ -0.3)
-6. Boost vertical additionnel : VERTICAL_BOOST = 150
-7. Plus le % est élevé → plus le joueur est envoyé loin → plus facile à éjecter
-8. Si éjecté hors de la kill zone → Player.die() → respawn avec 0%
+4. **Hitstun** : Le joueur perd le contrôle pendant 250ms (bloqué en l'air).
+5. Formule : force = knockbackForce × (1 + knockbackPercent / 100 × SCALING)
+   avec **SCALING = 2.8** (très explosif)
+6. Direction : Basée sur la **vélocité du projectile** (plus cohérent que la position).
+7. Biais vertical : dy ≤ -0.4 (envoie les joueurs plus haut).
+8. **Recul du tireur** : Tirer propulse le joueur en arrière (25% de la force de l'arme).
+9. Si éjecté hors de la kill zone → Player.die() → respawn avec 0%
 
 Effets visuels au hit :
 - Flash blanc du joueur touché (80ms)
+- Hitstop physique (physique world pause)
 - Burst de particules colorées selon l'arme
-- Camera shake proportionnel à la force
+- Camera shake agressif (proportionnel à la force)
 ```
 
 ### WeaponSystem (`systems/WeaponSystem.js`) — ✅ Implémenté Phase 2
@@ -399,17 +432,27 @@ Fonctionnement du WeaponSystem :
 
 ### Modèle : Serveur Autoritaire
 
-Le **serveur** est la source de vérité. Les clients envoient leurs inputs, le serveur simule la physique et renvoie l'état du jeu. Cela empêche la triche.
+Le **serveur** est la source de vérité. Les clients envoient leurs inputs (position + état + touches), le serveur diffuse l'état global du jeu (~60 snapshots/sec).
 
-```
-Client → Serveur : { type: 'input', data: { left, right, jump, shoot } }
-Serveur → Tous   : { type: 'state', data: { players: [...], projectiles: [...] } }
-```
+**Données synchronisées :**
+- **Position & Vitesse** (`x`, `y`, `facingRight`)
+- **Combat** (`knockbackPercent`, `lives`, `isInvincible`)
+- **Armement** (`weaponId` pour le visuel et les stats des balles)
+- **Actions** (Tirs avec `muzzle-flash` synchronisé, ramassage d'armes)
 
-### Techniques de compensation réseau
-- **Client-side prediction** : Le client applique les inputs localement sans attendre le serveur
-- **Server reconciliation** : Quand le serveur corrige, le client rejoue ses inputs
-- **Interpolation** : Les positions des AUTRES joueurs sont interpolées entre les snapshots
+### Mesure du Ping (Latence)
+Un système de ping/pong est implémenté entre `NetworkManager.js` et le serveur pour mesurer la latence en temps réel.
+- **Affichage** : Menu HUD en haut à gauche (code couleur Vert/Jaune/Rouge).
+- **Stabilité** : Mesure toutes les 2 secondes pour une lecture stable.
+
+### Événements Réseau (`NetworkEvents.js`)
+| Événement | Source | Description |
+|-----------|--------|-------------|
+| `INPUT` | Client | Envoie position, inputs et état de santé du joueur |
+| `GAME_STATE` | Serveur | Snapshot global de tous les joueurs connectés |
+| `PROJECTILE_FIRED` | Client | Informe d'un tir (synchronise les balles et le muzzle-flash) |
+| `WEAPON_SPAWN` | Serveur | Ordre d'apparition d'une arme (Autoritaire) |
+| `WEAPON_PICKUP` | Client | Demande de ramassage (Confirmé par le serveur à tous) |
 
 ---
 
@@ -474,9 +517,9 @@ Les exports principaux sont :
 | `KILL_ZONE` | Limites de l'écran pour l'éjection |
 | `ARENAS` | Configuration des plateformes, spawns joueurs et armes |
 | `WEAPONS` | Statistiques de chaque arme (damage, knockback, fireRate, ammo...) |
-| `KNOCKBACK` | Constantes de scaling (1.8), max % (999), boost vertical (150) |
+| `KNOCKBACK` | Scaling (2.8), max % (999), vertical (220), stun (250ms), recoil (0.25) |
 | `WEAPON_SPAWN` | Timing des spawns d'armes (délai, intervalle, max, durée de vie) |
-| `KEY_BINDINGS` | Mapping des touches clavier par joueur |
+| `KEY_BINDINGS` | Mapping des touches clavier (5 actions par joueur) |
 | `PHASER_CONFIG` | Configuration Phaser passée à `new Phaser.Game()` |
 
 ```javascript
@@ -539,6 +582,19 @@ npm run server
 | 2026-03-11 | Événement `fire-projectile` (Player → GameScene) | Découple le Player de la gestion du pool de projectiles |
 | 2026-03-11 | Knockback avec biais vertical (dy ≤ -0.3) | Rend les éjections plus spectaculaires et fidèles au genre |
 | 2026-03-11 | WeaponSystem spawn sur plateformes | Les armes apparaissent logiquement sur les surfaces accessibles |
+| 2026-03-12 | Flèche d'assistance hors-écran (Player) | Amélioration QoL majeure pour aider les joueurs éjectés à se repérer |
+| 2026-03-12 | Utilisation de delayedCall() dans ResultScene | Phaser gère mal setTimeout() en cas de redémarrage de Scene |
+| 2026-03-12 | Edge Detection proactive (Bots) | L'IA "voit" le vide et s'arrête, évitant les suicides accidentels |
+| 2026-03-12 | Écran de chargement simulé (BootScene) | Améliore l'UX en évitant un flash noir au lancement |
+| 2026-03-16 | Système d'armes basé sur WEAPONS_DATA | Intégration de 70+ armes avec assets SVG et stats équilibrées |
+| 2026-03-16 | Génération procédurale des armes | Pallie l'absence d'assets SVG par des modèles géométriques dynamiques |
+| 2026-03-16 | Hitstop & Hitstun (Impact Polish) | Rend le combat viscéral et nerveux (identique au feeling Gun Mayhem) |
+| 2026-03-16 | Recul du tireur (Shooter Recoil) | Permet l'utilisation du tir pour le mouvement (Gun Jumping) |
+| 2026-03-16 | Synchronisation Authoritaire des Armes | Le serveur décide du spawn et valide les pickups pour éviter les conflits |
+| 2026-03-16 | Ping & Monitoring Réseau | Mesure de latence bidirectionnelle pour le confort de jeu |
+| 2026-03-16 | Fusion Haut/Saut | Simplification des contrôles (5 touches au lieu de 6) pour un meilleur feeling |
+| 2026-03-16 | Persistance localStorage | Les réglages de touches sont conservés entre les sessions |
+| 2026-03-16 | Lobby Dynamique | Setup flexible des joueurs (Humain/Bot/Vide) et difficulté |
 
 ---
 
@@ -562,7 +618,7 @@ npm run server
   - `ARCHITECTURE.md` — Ce fichier
 
 ### Phase 2 — Combat & Armes
-- **Statut** : ✅ Implémentée (en test)
+- **Statut** : ✅ Terminée
 - **Objectif** : Système de tir, projectiles, knockback, éjection, spawn d'armes
 - **Fichiers créés** :
   - `src/entities/Weapon.js` — Classe arme (4 types, cadence, munitions, spread)
@@ -577,17 +633,96 @@ npm run server
   - `src/ui/HUD.js` — Affichage arme actuelle + compteur de munitions
 
 ### Phase 3 — IA & Mode Solo
-- **Statut** : 🔒 Non démarrée
-- **Objectif** : Bots jouables, campagne, survie
+- **Statut** : ✅ Terminée
+- **Objectif** : Bots jouables, comportements avancés (Survie, Poursuite), Menus
+- **Fichiers créés** :
+  - `src/entities/Bot.js` — IA réécrite (Machine à états, Edge Detection, Grenades, Difficultés)
+  - `src/scenes/MenuScene.js` — Menu interactif (Choix modes : Easy 1v1, Normal 1v2, Hard 1v3)
+  - `src/scenes/ResultScene.js` — Écran de victoire avec statistiques et bouton "Rejouer"
+- **Fichiers modifiés** :
+  - `src/main.js` — Enregistrement des nouvelles scènes
+  - `src/scenes/GameScene.js` — Support de la difficulté globale et transition équipe/gagnant
+  - `src/scenes/BootScene.js` — Ajout d'un écran de chargement visuel avec barre de progression
+  - `src/entities/Player.js` — Ajout d'une flèche de repérage hors-écran (`offScreenIndicator`)
 
 ### Phase 4 — Multijoueur Local
-- **Statut** : 🔒 Non démarrée
-- **Objectif** : 2-4 joueurs même écran
+- **Statut** : ✅ Terminée
+- **Objectif** : Support de 2 à 4 joueurs sur le même clavier et manettes.
+- **Réalisations** :
+  - Extension des `KEY_BINDINGS` pour P3 et P4 dans `config.js`.
+  - Refactorisation de l'`InputManager` pour être dynamique et supporter les **Manettes (Gamepads)**.
+  - Ajout des modes Duel (1v1) et Mêlée (4J) dans le menu.
+  - Mise à jour de la logique de victoire pour gérer le Free-For-All (FFA).
+  - Mise à jour du HUD pour supporter 4 panneaux simultanés.
 
 ### Phase 5 — Multijoueur En Ligne
-- **Statut** : 🔒 Non démarrée
-- **Objectif** : Jouer via Internet avec Socket.io
+- **Statut** : ✅ Terminée
+- **Objectif** : Jouer via Internet avec Socket.io.
+- **Réalisations** :
+  - Création du serveur `server/index.cjs` (CJS pour compatibilité Node).
+  - Synchronisation complète du state (Position, Knockback, Vies, Invincibilité).
+  - Système de tir synchronisé via `weaponId` pour des visuels/stats identiques.
+  - Spawning d'armes géré par le serveur avec timer et limite.
+  - Système de Ping/Pong pour mesurer la latence.
+  - Correction de la faille de ramassage ( confirmation du ramassage à tous les clients).
 
 ### Phase 6 — Polish & Contenu
-- **Statut** : 🔒 Non démarrée
-- **Objectif** : Menus, audio, contenu, optimisation
+- **Statut** : ✅ Terminée
+- **Objectif** : Jus d'orange (Juiciness), effets visuels, optimisation serveur.
+- **Réalisations** :
+  - **Game Feel** : Ajout du Squash & Stretch (atterrissage, saut).
+  - **Particules** : Fumée de course/saut, douilles d'obus (casings) éjectées.
+  - **Combat** : Explosions de roquettes (feu + fumée), impacts de sang colorés (selon la couleur du joueur).
+  - **Serveur** : Reset automatique de la partie (arrêt des timers) si 0 joueurs connectés.
+  - **Monitoring** : Ping affiché en temps réel avec code couleur.
+
+### Phase 7 — UI/UX & Personnalisation
+- **Statut** : ✅ Terminée
+- **Objectif** : Menu Premium, configuration avancée et accessibilité.
+- **Réalisations** :
+  - **Menu Principal** : Refonte totale avec design "Glassmorphism", titres chrome, rayons de lumière et particules additives.
+  - **Lobby Interactif** : Système de 4 slots configurables (Humain, Bot, Vide).
+  - **Gestion de la Difficulté** : Réglages individuels par bot + bouton de difficulté globale.
+  - **Configuration des Touches** : Nouvelle scène `ControlsScene` permettant le remapping complet pour les 4 joueurs.
+  - **Persistance** : Sauvegarde automatique des contrôles dans le `localStorage`.
+  - **Simplification Gameplay** : Fusion des touches Haut et Saut pour une prise en main plus naturelle.
+  - **Navigation** : Bouton "QUITTER" ajouté en jeu pour un retour rapide au menu.
+
+---
+
+## 🗺️ Prochaines Phases (Feuille de route)
+
+### Phase 8 — Audio & Immersion Sonore 🔒
+- **Objectif** : Ajouter une dimension sonore pour renforcer le feedback et l'immersion.
+- **Tâches** :
+  - Musiques dynamiques pour le menu et le combat.
+  - Effets sonores (SFX) pour les tirs, impacts, sauts et atterrissages.
+  - Feedback audio pour l'interface utilisateur.
+
+### Phase 9 — Expansion du Contenu (Maps & Dangers) 🔒
+- **Objectif** : Diversifier les environnements de jeu.
+- **Tâches** :
+  - Création de nouvelles arènes (Usine, Forteresse volante, Labo).
+  - Intégration de dangers environnementaux (plateformes mobiles, zones de dégâts).
+  - Arrière-plans dynamiques et parallax.
+
+### Phase 10 — Modes de Jeu Avancés 🔒
+- **Objectif** : Augmenter la durée de vie et le challenge.
+- **Tâches** :
+  - Mode Survie (vagues infinies).
+  - Mode Défis (scénarios à objectifs spécifiques).
+  - Système de classement (Leaderboards) pour le mode online.
+
+### Phase 11 — Personnalisation & Progression 🔒
+- **Objectif** : Fidéliser les joueurs via des récompenses.
+- **Tâches** :
+  - Système d'XP et déblocage d'armes/skins.
+  - Cosmétiques de personnages (chapeaux, couleurs, trainées).
+  - Profil joueur avec statistiques détaillées.
+
+### Phase 12 — Refonte Graphique Finale 🔒
+- **Objectif** : Passer du prototype géométrique à un style Pixel Art finalisé.
+- **Tâches** :
+  - Remplacer les formes par des sprites animés complets.
+  - Ajouter des animations de recul et des effets visuels avancés.
+

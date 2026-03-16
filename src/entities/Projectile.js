@@ -139,9 +139,45 @@ export class Projectile extends Phaser.Physics.Arcade.Sprite {
    * Désactive le projectile et le remet dans le pool.
    */
    kill(reason = 'unknown') {
+    // Si c'est une roquette, créer une explosion
+    if (this.weaponType === 'rocket' && (reason === 'hit player' || reason === 'hit platform')) {
+        this.createExplosion(this.x, this.y);
+    }
+    
     this.setActive(false);
     this.setVisible(false);
     this.body.enable = false;
     this.setVelocity(0, 0);
+  }
+
+  /**
+   * Crée un effet d'explosion visuel.
+   */
+  createExplosion(x, y) {
+    if (!this.scene.textures.exists('explosion_particle')) return;
+    
+    // Particules de feu
+    this.scene.add.particles(x, y, 'explosion_particle', {
+        speed: { min: 50, max: 200 },
+        angle: { min: 0, max: 360 },
+        scale: { start: 1, end: 0 },
+        lifespan: { min: 300, max: 800 },
+        gravityY: 100,
+        blendMode: 'ADD',
+        emitting: false
+    }).explode(20);
+    
+    // Particules de fumée
+    this.scene.add.particles(x, y, 'smoke_particle', {
+        speed: { min: 20, max: 100 },
+        angle: { min: 0, max: 360 },
+        scale: { start: 0.5, end: 1.5 },
+        alpha: { start: 0.5, end: 0 },
+        lifespan: { min: 500, max: 1200 },
+        emitting: false
+    }).explode(15);
+    
+    // Camera shake plus fort à l'explosion
+    this.scene.cameras.main.shake(200, 0.01);
   }
 }

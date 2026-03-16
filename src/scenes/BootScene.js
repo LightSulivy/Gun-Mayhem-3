@@ -15,7 +15,8 @@
  */
 
 import Phaser from 'phaser';
-import { PLAYER, WEAPONS } from '../config.js';
+import { PLAYER } from '../config.js';
+import { WEAPONS_DATA } from '../data/weaponsData.js';
 
 export class BootScene extends Phaser.Scene {
   constructor() {
@@ -23,27 +24,90 @@ export class BootScene extends Phaser.Scene {
   }
 
   /**
-   * preload — Rien à charger depuis le disque pour le prototype.
-   * Les textures sont générées dans create().
+   * preload — On laisse vide puisqu'on génère tout.
    */
   preload() {
-    // Futur emplacement pour le chargement des vrais assets
-    // this.load.spritesheet('player', 'assets/sprites/player/player.png', { ... });
+    // Les assets sont générés procéduralement dans generateAssetsAndStart()
   }
 
   /**
-   * create — Génère les textures procédurales et passe à la GameScene.
+   * create — Affiche l'écran visuel de chargement, puis génère les assets, puis change de scène.
    */
   create() {
+    const { width, height } = this.scale;
+
+    // ── Éléments de chargement visuels ──
+    const loadingText = this.add.text(width / 2, height / 2 - 50, 'CHARGEMENT DES SYSTÈMES', {
+        fontFamily: 'Outfit',
+        fontSize: '32px',
+        color: '#f8fafc',
+        fontStyle: 'bold',
+        stroke: '#0f172a',
+        strokeThickness: 4
+    }).setOrigin(0.5);
+
+    const progressBar = this.add.graphics();
+    const progressBox = this.add.graphics();
+    progressBox.fillStyle(0x1e293b, 0.8);
+    progressBox.fillRoundedRect(width / 2 - 160, height / 2, 320, 30, 8);
+    progressBox.lineStyle(2, 0x94a3b8, 1);
+    progressBox.strokeRoundedRect(width / 2 - 160, height / 2, 320, 30, 8);
+
+    // Animation des 3 petits points
+    let dotCount = 0;
+    const dotTimer = this.time.addEvent({
+        delay: 400,
+        loop: true,
+        callback: () => {
+            dotCount = (dotCount + 1) % 4;
+            loadingText.setText('CHARGEMENT DES SYSTÈMES' + '.'.repeat(dotCount));
+        }
+    });
+
+    // Faux chargement (vu qu'on génère tout de façon procédurale, ça prend 0 frames)
+    // On simule un petit chargement de 1sec pour que le joueur voie que le jeu s'est lancé
+    let fakeProgress = 0;
+    const loadTimer = this.time.addEvent({
+        delay: 30, // Très rapide (30ms au lieu de 200ms) pour ne pas gêner le dev
+        repeat: 5,  // x6 coups (0.2 * 5)
+        callback: () => {
+            fakeProgress += 0.2;
+            progressBar.clear();
+            progressBar.fillStyle(0x10b981, 1); // Vert d'avancement
+            progressBar.fillRoundedRect(width / 2 - 150, height / 2 + 5, 300 * Math.min(fakeProgress, 1), 20, 6);
+            
+            // À la toute fin du "chargement", on exécute notre fonction de transition
+            if (fakeProgress >= 1) {
+                dotTimer.destroy();
+                console.log("BootScene: Fake loading complete, generating assets...");
+                this.generateAssetsAndStart();
+            }
+        }
+    });
+  }
+
+  /**
+   * Génère les textures procédurales une fois le chargement terminé, puis lance le menu.
+   */
+  generateAssetsAndStart() {
+    console.log("BootScene: Generating textures...");
+    // this.generateArenaTextures(); // This line was in the instruction but not in the original code, and no corresponding method exists. Keeping original calls.
     this.generatePlayerTextures();
-    this.generatePlatformTexture();
+    this.generatePlatformTexture(); // Renamed from generateObstacleTextures in the instruction to match original
     this.generateBackgroundTexture();
     this.generateProjectileTextures();
     this.generateWeaponPickupTextures();
     this.generateMuzzleFlashTexture();
+    this.generateWeaponTextures();
+    this.generateEffectTextures();
 
-    // Transition vers la scène de jeu
-    this.scene.start('GameScene');
+    console.log("BootScene: Generation complete, transitioning to MenuScene...");
+    // Transition propre en fondu
+    this.cameras.main.fadeOut(300, 0, 0, 0);
+    this.cameras.main.once('camerafadeoutcomplete', () => {
+        console.log("BootScene: Transitioning now!");
+        this.scene.start('MenuScene');
+    });
   }
 
   /**
@@ -104,28 +168,53 @@ export class BootScene extends Phaser.Scene {
    */
   generateBackgroundTexture() {
     const graphics = this.add.graphics();
-    const w = 1280;
-    const h = 720;
+    const w = 1278; // 1280 - 2 (marge de texture)
+    const h = 718;
 
-    // Dégradé vertical (du bleu très foncé au noir)
-    for (let y = 0; y < h; y++) {
-      const ratio = y / h;
-      const r = Math.floor(8 + ratio * 7);
-      const g = Math.floor(8 + ratio * 5);
-      const b = Math.floor(20 + ratio * 15);
-      graphics.fillStyle(Phaser.Display.Color.GetColor(r, g, b), 1);
-      graphics.fillRect(0, y, w, 1);
-    }
+    // Fond de base noir profond
+    graphics.fillStyle(0x020205, 1);
+    graphics.fillRect(0, 0, w, h);
+
+    // Dessiner des nébuleuses (gradients circulaires doux)
+    const bubbles = [
+        { x: w * 0.2, y: h * 0.3, r: 400, color: 0x4f46e5, alpha: 0.15 },
+        { x: w * 0.8, y: h * 0.7, r: 500, color: 0x7c3aed, alpha: 0.12 },
+        { x: w * 0.5, y: h * 0.5, r: 600, color: 0x2563eb, alpha: 0.1 }
+    ];
+
+    bubbles.forEach(b => {
+        for (let r = b.r; r > 0; r -= 10) {
+            const alpha = (1 - r / b.r) * b.alpha;
+            graphics.fillStyle(b.color, alpha);
+            graphics.fillCircle(b.x, b.y, r);
+        }
+    });
 
     // Étoiles (petits points lumineux aléatoires)
-    const rng = new Phaser.Math.RandomDataGenerator(['gunmayhem3']);
-    for (let i = 0; i < 120; i++) {
+    const rng = new Phaser.Math.RandomDataGenerator(['gunmayhem3_v2']);
+    
+    // Étoiles de fond (petites)
+    for (let i = 0; i < 300; i++) {
       const x = rng.between(0, w);
-      const y = rng.between(0, h * 0.7);
-      const size = rng.between(1, 3);
-      const alpha = rng.realInRange(0.3, 0.9);
+      const y = rng.between(0, h);
+      const alpha = rng.realInRange(0.1, 0.4);
       graphics.fillStyle(0xffffff, alpha);
-      graphics.fillCircle(x, y, size);
+      graphics.fillPoint(x, y);
+    }
+
+    // Étoiles brillantes (avec petit éclat)
+    for (let i = 0; i < 40; i++) {
+        const x = rng.between(0, w);
+        const y = rng.between(0, h);
+        const color = rng.pick([0xffffff, 0xdbeafe, 0xfee2e2]);
+        const alpha = rng.realInRange(0.5, 1);
+        
+        graphics.fillStyle(color, alpha);
+        graphics.fillCircle(x, y, 1.5);
+        
+        // Halo
+        graphics.fillStyle(color, alpha * 0.3);
+        graphics.fillCircle(x, y, 4);
     }
 
     graphics.generateTexture('background', w, h);
@@ -137,43 +226,43 @@ export class BootScene extends Phaser.Scene {
    * Chaque arme a un projectile de couleur et forme différente.
    */
   generateProjectileTextures() {
-    Object.entries(WEAPONS).forEach(([type, config]) => {
+    const categories = {
+        'pistol': { color: 0xfbbf24, size: 5 },
+        'shotgun': { color: 0xf97316, size: 4 },
+        'assault_rifle': { color: 0x10b981, size: 5 },
+        'smg': { color: 0x38bdf8, size: 3 },
+        'sniper': { color: 0xef4444, size: 8 },
+        'special': { color: 0xa855f7, size: 8 },
+        'lmg': { color: 0x6366f1, size: 5 }
+    };
+
+    Object.entries(categories).forEach(([type, config]) => {
       const graphics = this.add.graphics();
-      const size = config.projectileSize;
+      const size = config.size;
       const canvasSize = size * 4;
 
-      if (type === 'rocket') {
-        // Roquette : forme allongée avec traînée
-        graphics.fillStyle(config.projectileColor, 1);
+      if (type === 'special' || type === 'sniper') {
+        // Projectiles lourds : forme allongée avec traînée
+        graphics.fillStyle(config.color, 1);
         graphics.fillRoundedRect(canvasSize / 2 - size * 1.5, canvasSize / 2 - size / 2, size * 3, size, size / 2);
-        // Flamme à l'arrière
-        graphics.fillStyle(0xfbbf24, 0.8);
-        graphics.fillTriangle(
-          canvasSize / 2 - size * 1.5, canvasSize / 2 - size / 2,
-          canvasSize / 2 - size * 1.5, canvasSize / 2 + size / 2,
-          canvasSize / 2 - size * 2.5, canvasSize / 2
-        );
+        // Glow
+        graphics.fillStyle(config.color, 0.3);
+        graphics.fillCircle(canvasSize / 2, canvasSize / 2, size * 1.5);
       } else if (type === 'shotgun') {
         // Plombs : petit cercle
-        graphics.fillStyle(config.projectileColor, 1);
+        graphics.fillStyle(config.color, 1);
         graphics.fillCircle(canvasSize / 2, canvasSize / 2, size);
-        // Glow
-        graphics.fillStyle(config.projectileColor, 0.3);
-        graphics.fillCircle(canvasSize / 2, canvasSize / 2, size * 1.8);
       } else if (type === 'smg') {
         // SMG : petit tiret rapide
-        graphics.fillStyle(config.projectileColor, 1);
+        graphics.fillStyle(config.color, 1);
         graphics.fillRoundedRect(canvasSize / 2 - size, canvasSize / 2 - size / 2, size * 2, size, size / 2);
-        // Glow
-        graphics.fillStyle(config.projectileColor, 0.2);
-        graphics.fillRoundedRect(canvasSize / 2 - size * 1.5, canvasSize / 2 - size, size * 3, size * 2, size);
       } else {
-        // Pistolet : cercle lumineux
-        graphics.fillStyle(config.projectileColor, 1);
+        // Standard : cercle lumineux
+        graphics.fillStyle(config.color, 1);
         graphics.fillCircle(canvasSize / 2, canvasSize / 2, size);
         // Glow autour
-        graphics.fillStyle(config.projectileColor, 0.3);
-        graphics.fillCircle(canvasSize / 2, canvasSize / 2, size * 2);
+        graphics.fillStyle(config.color, 0.3);
+        graphics.fillCircle(canvasSize / 2, canvasSize / 2, size * 1.8);
       }
 
       graphics.generateTexture(`bullet_${type}`, canvasSize, canvasSize);
@@ -186,38 +275,33 @@ export class BootScene extends Phaser.Scene {
    * Icônes simples mais reconnaissables.
    */
   generateWeaponPickupTextures() {
-    Object.entries(WEAPONS).forEach(([type, config]) => {
-      if (type === 'pistol') return; // Le pistolet n'est pas un pickup
+    // On génère une texture "box" par catégorie pour les pickups
+    const categories = ['Pistol', 'Shotgun', 'Assault Rifle', 'SMG', 'Sniper', 'Special', 'LMG'];
+    const categoryColors = {
+        'Pistol': 0xfbbf24,
+        'Shotgun': 0xf97316,
+        'Assault Rifle': 0x10b981,
+        'SMG': 0x38bdf8,
+        'Sniper': 0xef4444,
+        'Special': 0xa855f7,
+        'LMG': 0x6366f1
+    };
 
+    categories.forEach(cat => {
       const graphics = this.add.graphics();
-      const s = 32; // Taille du sprite
+      const s = 36;
+      const color = categoryColors[cat] || 0xffffff;
 
-      // Fond de la boîte
       graphics.fillStyle(0x1e1e38, 0.9);
-      graphics.fillRoundedRect(0, 0, s, s, 6);
-      graphics.lineStyle(2, config.projectileColor, 0.8);
-      graphics.strokeRoundedRect(0, 0, s, s, 6);
+      graphics.fillRoundedRect(0, 0, s, s, 8);
+      graphics.lineStyle(2, color, 0.8);
+      graphics.strokeRoundedRect(0, 0, s, s, 8);
+      
+      // Petit symbole selon catégorie
+      graphics.fillStyle(color, 0.3);
+      graphics.fillCircle(s/2, s/2, 10);
 
-      // Icône de l'arme (simplifiée)
-      graphics.fillStyle(config.projectileColor, 1);
-      if (type === 'shotgun') {
-        // Deux tubes
-        graphics.fillRect(6, 12, 20, 3);
-        graphics.fillRect(6, 17, 20, 3);
-        graphics.fillRect(4, 10, 4, 12);
-      } else if (type === 'rocket') {
-        // Tube large avec pointe
-        graphics.fillRect(6, 13, 18, 6);
-        graphics.fillTriangle(24, 13, 24, 19, 28, 16);
-        graphics.fillRect(4, 11, 4, 10);
-      } else if (type === 'smg') {
-        // Forme compacte
-        graphics.fillRect(8, 12, 16, 4);
-        graphics.fillRect(8, 16, 6, 6);
-        graphics.fillRect(6, 10, 4, 8);
-      }
-
-      graphics.generateTexture(`weapon_${type}`, s, s);
+      graphics.generateTexture(`pickup_box_${cat.toLowerCase().replace(' ', '_')}`, s, s);
       graphics.destroy();
     });
   }
@@ -239,5 +323,100 @@ export class BootScene extends Phaser.Scene {
 
     graphics.generateTexture('muzzle_flash', size, size);
     graphics.destroy();
+  }
+
+  /**
+   * Génère des textures simples pour chaque arme si les SVGs manquent.
+   * On dessine un rectangle coloré avec quelques détails.
+   */
+  generateWeaponTextures() {
+    const categoryColors = {
+        'Pistol': 0x94a3b8,        // Gris bleu
+        'Shotgun': 0x78350f,       // Brun
+        'Assault Rifle': 0x064e3b, // Vert foncé
+        'SMG': 0x1e3a8a,           // Bleu foncé
+        'Sniper': 0x450a0a,        // Rouge sombre
+        'Special': 0x581c87,       // Violet
+        'LMG': 0x111827            // Noir/Gris très sombre
+    };
+
+    Object.values(WEAPONS_DATA).forEach(weapon => {
+        // Ne pas écraser si déjà chargé (même si on sait que les SVGs manquent ici)
+        if (this.textures.exists(weapon.assetKey)) return;
+
+        const graphics = this.add.graphics();
+        const color = categoryColors[weapon.category] || 0x64748b;
+        
+        // Dimensions basées sur la catégorie (augmentées pour visibilité)
+        let w = 40;
+        let h = 12;
+        
+        if (weapon.category === 'Pistol') { w = 24; h = 14; }
+        else if (weapon.category === 'Shotgun') { w = 50; h = 16; }
+        else if (weapon.category === 'Sniper') { w = 64; h = 12; }
+        else if (weapon.category === 'Assault Rifle') { w = 54; h = 14; }
+        else if (weapon.category === 'LMG') { w = 58; h = 18; }
+        
+        // Corps de l'arme (ombrage simple)
+        graphics.fillStyle(color, 1);
+        graphics.fillRect(0, 0, w, h);
+        
+        // Poignée
+        graphics.fillRect(5, h, 10, 14);
+        
+        // Canon (plus sombre)
+        const darker = Phaser.Display.Color.IntegerToColor(color).darken(20).color;
+        graphics.fillStyle(darker, 1);
+        graphics.fillRect(w - 10, 2, 10, h - 4);
+        
+        // Détail visuel (reflet)
+        graphics.fillStyle(0xffffff, 0.2);
+        graphics.fillRect(2, 2, w - 4, 2);
+
+        graphics.generateTexture(weapon.assetKey, w, h + 14);
+        graphics.destroy();
+    });
+  }
+
+  /**
+   * Génère les textures pour les effets spéciaux (explosions, fumée, impacts).
+   */
+  generateEffectTextures() {
+    // 1. Particule d'impact (petit éclat)
+    const impactGfx = this.add.graphics();
+    impactGfx.fillStyle(0xffffff, 1);
+    impactGfx.fillCircle(4, 4, 4);
+    impactGfx.generateTexture('impact_particle', 8, 8);
+    impactGfx.destroy();
+
+    // 2. Particule de fumée (cercle flou)
+    const smokeGfx = this.add.graphics();
+    smokeGfx.fillStyle(0xcccccc, 0.4);
+    smokeGfx.fillCircle(8, 8, 8);
+    smokeGfx.generateTexture('smoke_particle', 16, 16);
+    smokeGfx.destroy();
+
+    // 3. Particule d'explosion (dégradé chaud)
+    const expGfx = this.add.graphics();
+    expGfx.fillStyle(0xffa500, 1);
+    expGfx.fillCircle(8, 8, 8);
+    expGfx.fillStyle(0xff4500, 0.7);
+    expGfx.fillCircle(8, 8, 6);
+    expGfx.generateTexture('explosion_particle', 16, 16);
+    expGfx.destroy();
+
+    // 4. Douille (casing) - petit trait jaune
+    const casingGfx = this.add.graphics();
+    casingGfx.fillStyle(0xfbbf24, 1);
+    casingGfx.fillRect(0, 0, 4, 2);
+    casingGfx.generateTexture('casing_particle', 4, 2);
+    casingGfx.destroy();
+
+    // 5. Particule d'ambiance menu (petit cercle bleu doux)
+    const ambGfx = this.add.graphics();
+    ambGfx.fillStyle(0x6366f1, 0.4);
+    ambGfx.fillCircle(4, 4, 4);
+    ambGfx.generateTexture('ambient_particle_menu', 8, 8);
+    ambGfx.destroy();
   }
 }

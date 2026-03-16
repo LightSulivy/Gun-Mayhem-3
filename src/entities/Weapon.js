@@ -16,23 +16,30 @@
  * @class Weapon
  */
 
-import { WEAPONS } from '../config.js';
+import { WEAPONS_DATA } from '../data/weaponsData.js';
 
 export class Weapon {
   /**
-   * @param {string} type - Type d'arme : 'pistol', 'shotgun', 'rocket', 'smg'
+   * @param {string} id - Identifiant de l'arme : 'm1911', 'ak47', etc.
    */
-  constructor(type = 'pistol') {
-    const config = WEAPONS[type];
+  constructor(id = 'm1911') {
+    const config = WEAPONS_DATA[id];
     if (!config) {
-      throw new Error(`Type d'arme inconnu : "${type}". Types valides : ${Object.keys(WEAPONS).join(', ')}`);
+      // Fallback au pistolet de base si l'ID est inconnu
+      return new Weapon('m1911');
     }
 
-    /** @type {string} Identifiant du type d'arme */
-    this.type = type;
+    /** @type {string} Identifiant unique de l'arme */
+    this.id = id;
 
     /** @type {string} Nom affiché dans le HUD */
     this.displayName = config.displayName;
+
+    /** @type {string} Modèle réel ou custom */
+    this.model = config.model;
+
+    /** @type {string} Catégorie (Pistol, Shotgun, etc.) */
+    this.category = config.category;
 
     /** @type {number} Dégâts infligés (knockback % ajouté par tir) */
     this.damage = config.damage;
@@ -47,7 +54,7 @@ export class Weapon {
     this.ammo = config.ammo;
 
     /** @type {number} Munitions max (pour affichage) */
-    this.maxAmmo = config.ammo;
+    this.maxAmmo = config.maxAmmo;
 
     /** @type {number} Vitesse des projectiles (pixels/seconde) */
     this.projectileSpeed = config.projectileSpeed;
@@ -55,16 +62,22 @@ export class Weapon {
     /** @type {number} Nombre de projectiles par tir */
     this.projectileCount = config.projectileCount || 1;
 
-    /** @type {number} Angle de dispersion en degrés (pour le shotgun) */
+    /** @type {number} Angle de dispersion en degrés */
     this.spread = config.spread || 0;
 
     /** @type {number} Taille du projectile (rayon en pixels) */
-    this.projectileSize = config.projectileSize || 6;
+    this.projectileSize = config.projectileSize || 5;
 
     /** @type {number} Couleur du projectile */
     this.projectileColor = config.projectileColor || 0xfbbf24;
 
-    /** @type {number} Timestamp du dernier tir (pour respecter la cadence) */
+    /** @type {string} Clé de l'asset sprite */
+    this.assetKey = config.assetKey;
+
+    /** @type {string} Type de bullet (pour les collisions/effets) */
+    this.type = config.category.toLowerCase().replace(' ', '_');
+
+    /** @type {number} Timestamp du dernier tir */
     this._lastFireTime = 0;
   }
 

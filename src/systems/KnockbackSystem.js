@@ -76,21 +76,27 @@ export class KnockbackSystem {
     // 3. Déterminer la direction du knockback
     const direction = this.calculateDirection(player, projectile);
 
-    // 4. Appliquer la vélocité
+    // 4. Appliquer la vélocité (Impulsion pure)
     player.setVelocity(
       direction.x * scaledForce,
       direction.y * scaledForce - KNOCKBACK.VERTICAL_BOOST // Toujours un peu vers le haut
     );
 
-    // 5. Effets visuels
-    this.createImpactEffect(player.x, player.y, projectile.weaponType);
+    // 5. Appliquer le stun (perte de contrôle)
+    player.stunTimer = KNOCKBACK.STUN_DURATION;
+
+    // 6. Hitstop (petit gel de l'image pour l'impact)
+    this.applyHitstop(30);
+
+    // 7. Effets visuels
+    this.createImpactEffect(player.x, player.y, projectile.weaponType, player);
     this.flashPlayer(player);
 
-    // 6. Camera shake proportionnel à la force
-    const shakeIntensity = Math.min(scaledForce / 5000, 0.015);
-    this.scene.cameras.main.shake(100, shakeIntensity);
+    // 8. Camera shake proportionnel à la force
+    const shakeIntensity = Math.min(scaledForce / 4000, 0.025);
+    this.scene.cameras.main.shake(120, shakeIntensity);
 
-    // 7. Émettre l'événement
+    // 9. Émettre l'événement
     this.scene.events.emit('player-hit', {
       player,
       attacker: projectile.owner,
@@ -131,19 +137,28 @@ export class KnockbackSystem {
    * @returns {{x: number, y: number}} Direction normalisée
    */
   calculateDirection(player, projectile) {
-    // Direction basée sur la position relative
-    let dx = player.x - projectile.x;
-    let dy = player.y - projectile.y;
+    // Dans Gun Mayhem, c'est principalement la vélocité du projectile qui compte
+    // On utilise la direction du mouvement du projectile
+    const projVelocity = projectile.body.velocity;
+    let dx = projVelocity.x;
+    let dy = projVelocity.y;
+
+    // Si le projectile est immobile (rare), fallback sur position relative
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1) {
+        dx = player.x - projectile.x;
+        dy = player.y - projectile.y;
+    }
 
     // Normaliser
     const length = Math.sqrt(dx * dx + dy * dy) || 1;
     dx /= length;
     dy /= length;
 
-    // Biais vers le haut (rend les éjections plus spectaculaires)
-    dy = Math.min(dy, -0.3);
+    // Biais vers le haut (plus prononcé pour le feeling Gun Mayhem)
+    // On veut que les joueurs décollent un peu à chaque coup
+    dy = Math.min(dy, -0.4);
 
-    // Re-normaliser après le biais
+    // Re-normaliser
     const newLength = Math.sqrt(dx * dx + dy * dy);
     return {
       x: dx / newLength,
@@ -159,35 +174,51 @@ export class KnockbackSystem {
    * @param {number} y - Position Y de l'impact
    * @param {string} weaponType - Type d'arme pour la couleur
    */
-  createImpactEffect(x, y, weaponType) {
+  createImpactEffect(x, y, weaponType, player) {
     const colorMap = {
       pistol: 0xfbbf24,   // Jaune
       shotgun: 0xf97316,  // Orange
       rocket: 0xef4444,   // Rouge
       smg: 0x38bdf8,      // Bleu clair
+      sniper: 0xffffff,   // Blanc
+      special: 0xa855f7,  // Violet
     };
 
     const countMap = {
-      pistol: 6,
-      shotgun: 8,
-      rocket: 15,
-      smg: 4,
+      pistol: 10,
+      shotgun: 15,
+      rocket: 25,
+      smg: 6,
+      sniper: 20,
+      special: 30
     };
 
     const color = colorMap[weaponType] || 0xfbbf24;
-    const count = countMap[weaponType] || 6;
+    const count = countMap[weaponType] || 10;
+    const playerColor = player ? player.scene.PLAYER_COLORS?.[player.playerIndex] || 0xffffff : 0xffffff;
 
-    // Burst de particules
+    // 1. Éclat de l'arme
     this.scene.add.particles(x, y, 'impact_particle', {
-      speed: { min: 80, max: 250 },
+      speed: { min: 100, max: 300 },
       angle: { min: 0, max: 360 },
-      scale: { start: 0.8, end: 0 },
-      lifespan: { min: 200, max: 500 },
+      scale: { start: 1, end: 0 },
+      lifespan: { min: 300, max: 600 },
       tint: color,
       blendMode: 'ADD',
-      emitting: false,
-      quantity: count,
+       emitting: false
     }).explode(count);
+
+    // 2. "Sang" (particules de la couleur du joueur)
+    const bloodCount = Math.floor(count * 1.5);
+    this.scene.add.particles(x, y, 'impact_particle', {
+      speed: { min: 50, max: 200 },
+      angle: { min: 0, max: 360 },
+      scale: { start: 0.6, end: 0 },
+      lifespan: { min: 400, max: 800 },
+      tint: playerColor,
+      gravityY: 400,
+      emitting: false
+    }).explode(bloodCount);
   }
 
   /**
@@ -202,6 +233,18 @@ export class KnockbackSystem {
       if (player.active) {
         player.clearTint();
       }
+    });
+  }
+
+  /**
+   * Gel temporairement la physique pour accentuer l'impact.
+   * 
+   * @param {number} duration - Durée en ms
+   */
+  applyHitstop(duration) {
+    this.scene.physics.world.pause();
+    this.scene.time.delayedCall(duration, () => {
+      this.scene.physics.world.resume();
     });
   }
 }

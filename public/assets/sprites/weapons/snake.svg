@@ -1,0 +1,44 @@
+<svg viewBox="0 0 128 64" xmlns="http://www.w3.org/2000/svg">
+  <!-- Barrel - long, elegant Python -->
+  <rect x="44" y="16" width="76" height="11" rx="2" fill="#c0c0c0" stroke="#0d0d0d" stroke-width="2.5" stroke-linejoin="round"/>
+  <!-- Barrel underlug (Python signature feature) -->
+  <rect x="50" y="24" width="70" height="8" rx="2" fill="#aaa" stroke="#0d0d0d" stroke-width="2"/>
+  <!-- Top ventilated rib -->
+  <rect x="50" y="15" width="68" height="2.5" rx="1" fill="#d0d0d0"/>
+  <!-- Muzzle face -->
+  <rect x="118" y="16" width="4" height="11" rx="1" fill="#666" stroke="#0d0d0d" stroke-width="1.5"/>
+  <!-- Frame -->
+  <path d="M20 13 L50 13 L50 47 L20 47 Z" fill="#b5b5b5" stroke="#0d0d0d" stroke-width="2.5" stroke-linejoin="round"/>
+  <!-- Cylinder (smaller, elegant) -->
+  <circle cx="36" cy="30" r="16" fill="#b5b5b5" stroke="#0d0d0d" stroke-width="2.5"/>
+  <circle cx="36" cy="30" r="12" fill="#a0a0a0" stroke="#0d0d0d" stroke-width="1.5"/>
+  <!-- 6 chambers at r=7 from center (36,30) -->
+  <circle cx="43" cy="30" r="3.5" fill="#666" stroke="#0d0d0d" stroke-width="1"/>
+  <circle cx="39.5" cy="36" r="3.5" fill="#666" stroke="#0d0d0d" stroke-width="1"/>
+  <circle cx="32.5" cy="36" r="3.5" fill="#666" stroke="#0d0d0d" stroke-width="1"/>
+  <circle cx="29" cy="30" r="3.5" fill="#666" stroke="#0d0d0d" stroke-width="1"/>
+  <circle cx="32.5" cy="24" r="3.5" fill="#666" stroke="#0d0d0d" stroke-width="1"/>
+  <circle cx="39.5" cy="24" r="3.5" fill="#666" stroke="#0d0d0d" stroke-width="1"/>
+  <!-- Cylinder pin -->
+  <circle cx="36" cy="30" r="2" fill="#555" stroke="#0d0d0d" stroke-width="1"/>
+  <!-- Trigger guard -->
+  <path d="M28 38 Q30 52 42 52 L50 38" fill="none" stroke="#0d0d0d" stroke-width="2.5" stroke-linecap="round"/>
+  <!-- Trigger (nickel silver) -->
+  <line x1="40" y1="36" x2="38" y2="50" stroke="#888" stroke-width="3.5" stroke-linecap="round"/>
+  <!-- Grip - elegant wood -->
+  <path d="M20 28 L30 28 L27 62 L8 62 L6 47 Z" fill="#3d2b1f" stroke="#0d0d0d" stroke-width="2.5" stroke-linejoin="round"/>
+  <!-- Grip checkering (finer, Python style) -->
+  <line x1="8"  y1="34" x2="27" y2="34" stroke="#5a4030" stroke-width="0.8"/>
+  <line x1="8"  y1="38" x2="26" y2="38" stroke="#5a4030" stroke-width="0.8"/>
+  <line x1="8"  y1="42" x2="26" y2="42" stroke="#5a4030" stroke-width="0.8"/>
+  <line x1="8"  y1="46" x2="25" y2="46" stroke="#5a4030" stroke-width="0.8"/>
+  <line x1="8"  y1="50" x2="24" y2="50" stroke="#5a4030" stroke-width="0.8"/>
+  <line x1="8"  y1="54" x2="23" y2="54" stroke="#5a4030" stroke-width="0.8"/>
+  <line x1="8"  y1="58" x2="22" y2="58" stroke="#5a4030" stroke-width="0.8"/>
+  <!-- Hammer (Python style) -->
+  <path d="M16 13 L20 13 L20 26 L16 24 Z" fill="#b5b5b5" stroke="#0d0d0d" stroke-width="2"/>
+  <!-- Rear sight -->
+  <rect x="18" y="11" width="9" height="3" rx="0.5" fill="#2a2a2a" stroke="#0d0d0d" stroke-width="1.5"/>
+  <!-- Front sight (ramp) -->
+  <rect x="116" y="14" width="4" height="3" rx="0.5" fill="#2a2a2a" stroke="#0d0d0d" stroke-width="1.5"/>
+</svg>

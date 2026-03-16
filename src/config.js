@@ -114,56 +114,9 @@ export const ARENAS = {
  * - projectileColor : couleur du projectile
  * - displayName : nom affiché dans le HUD
  */
-export const WEAPONS = {
-  pistol: {
-    displayName: 'Pistolet',
-    damage: 8,
-    knockbackForce: 200,
-    fireRate: 350,
-    ammo: -1,
-    projectileSpeed: 800,
-    projectileCount: 1,
-    spread: 0,
-    projectileSize: 5,
-    projectileColor: 0xfbbf24,
-  },
-  shotgun: {
-    displayName: 'Fusil à pompe',
-    damage: 6,
-    knockbackForce: 180,
-    fireRate: 700,
-    ammo: 8,
-    projectileSpeed: 650,
-    projectileCount: 5,
-    spread: 30,
-    projectileSize: 4,
-    projectileColor: 0xf97316,
-  },
-  rocket: {
-    displayName: 'Lance-roquettes',
-    damage: 25,
-    knockbackForce: 450,
-    fireRate: 1100,
-    ammo: 4,
-    projectileSpeed: 420,
-    projectileCount: 1,
-    spread: 0,
-    projectileSize: 8,
-    projectileColor: 0xef4444,
-  },
-  smg: {
-    displayName: 'Mitrailleuse',
-    damage: 4,
-    knockbackForce: 120,
-    fireRate: 90,
-    ammo: 30,
-    projectileSpeed: 900,
-    projectileCount: 1,
-    spread: 5,
-    projectileSize: 3,
-    projectileColor: 0x38bdf8,
-  },
-};
+/**
+ * Configuration des spawns d'armes.
+ */
 
 /**
  * Constantes du système de knockback.
@@ -171,13 +124,19 @@ export const WEAPONS = {
  */
 export const KNOCKBACK = {
   /** Multiplicateur de scaling : force × (1 + percent/100 × SCALING) */
-  SCALING: 1.8,
+  SCALING: 2.8,
 
   /** Pourcentage maximum (cap) */
   MAX_PERCENT: 999,
 
   /** Boost vertical ajouté à chaque knockback (envoie légèrement en l'air) */
-  VERTICAL_BOOST: 150,
+  VERTICAL_BOOST: 220,
+
+  /** Durée du stun après un coup (ms) */
+  STUN_DURATION: 250,
+
+  /** Facteur de recul pour le tireur (multiplicateur de la force de l'arme) */
+  RECOIL_FACTOR: 0.25,
 };
 
 /**
@@ -207,7 +166,6 @@ export const KEY_BINDINGS = {
     left: 'Q',
     right: 'D',
     up: 'Z',
-    jump: 'SPACE',
     down: 'S',
     shoot: 'A',
   },
@@ -215,9 +173,22 @@ export const KEY_BINDINGS = {
     left: 'LEFT',
     right: 'RIGHT',
     up: 'UP',
-    jump: 'NUMPAD_ZERO',
     down: 'DOWN',
     shoot: 'SHIFT',
+  },
+  player3: {
+    left: 'J',
+    right: 'L',
+    up: 'I',
+    down: 'K',
+    shoot: 'O',
+  },
+  player4: {
+    left: 'NUMPAD_FOUR',
+    right: 'NUMPAD_SIX',
+    up: 'NUMPAD_EIGHT',
+    down: 'NUMPAD_FIVE',
+    shoot: 'NUMPAD_NINE',
   },
 };
 
@@ -244,4 +215,19 @@ export const PHASER_CONFIG = {
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH,
   },
+  input: {
+    gamepad: true
+  }
 };
+
+// ── Chargement des touches sauvegardées ──
+const savedBindings = localStorage.getItem('gm3_controls');
+if (savedBindings) {
+    try {
+        const parsed = JSON.parse(savedBindings);
+        // On fusionne les touches sauvegardées avec les bindings par défaut
+        Object.assign(KEY_BINDINGS, parsed);
+    } catch (e) {
+        console.warn("Impossible de charger les contrôles sauvegardés:", e);
+    }
+}

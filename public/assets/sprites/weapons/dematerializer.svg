@@ -1,0 +1,60 @@
+<svg viewBox="0 0 128 64" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="energyGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" style="stop-color:#00ffcc;stop-opacity:0.8"/>
+      <stop offset="50%" style="stop-color:#7700ff;stop-opacity:1"/>
+      <stop offset="100%" style="stop-color:#ff00aa;stop-opacity:0.8"/>
+    </linearGradient>
+    <linearGradient id="bodyGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" style="stop-color:#2a1a4a"/>
+      <stop offset="100%" style="stop-color:#1a0a2a"/>
+    </linearGradient>
+  </defs>
+  <!-- Stock -->
+  <path d="M6 22 L20 22 L18 46 L2 46 L0 35 Z" fill="#1a0a2a" stroke="#0d0d0d" stroke-width="2.5"/>
+  <rect x="0" y="31" width="4" height="8" rx="1" fill="#1a0a2a"/>
+  <!-- Main body -->
+  <rect x="18" y="16" width="34" height="20" rx="4" fill="url(#bodyGrad)" stroke="#4400aa" stroke-width="2.5"/>
+  <!-- Energy coils -->
+  <rect x="20" y="19" width="3" height="14" rx="1" fill="#3a0a5a" opacity="0.8"/>
+  <rect x="24" y="19" width="3" height="14" rx="1" fill="#3a0a5a" opacity="0.8"/>
+  <rect x="28" y="19" width="3" height="14" rx="1" fill="#3a0a5a" opacity="0.8"/>
+  <rect x="32" y="19" width="3" height="14" rx="1" fill="#3a0a5a" opacity="0.8"/>
+  <rect x="36" y="19" width="3" height="14" rx="1" fill="#3a0a5a" opacity="0.8"/>
+  <!-- Emitter tube -->
+  <rect x="50" y="18" width="66" height="16" rx="4" fill="#1a0a2a" stroke="#6600cc" stroke-width="2"/>
+  <!-- Energy beam inside tube -->
+  <rect x="54" y="21" width="58" height="10" rx="3" fill="url(#energyGrad)" opacity="0.5"/>
+  <!-- Energy rings on tube -->
+  <rect x="58" y="17" width="4" height="18" rx="1" fill="#6600cc" opacity="0.5"/>
+  <rect x="66" y="17" width="4" height="18" rx="1" fill="#6600cc" opacity="0.5"/>
+  <rect x="74" y="17" width="4" height="18" rx="1" fill="#6600cc" opacity="0.5"/>
+  <rect x="82" y="17" width="4" height="18" rx="1" fill="#7700ff" opacity="0.6"/>
+  <rect x="90" y="17" width="4" height="18" rx="1" fill="#8800ff" opacity="0.6"/>
+  <rect x="98" y="17" width="4" height="18" rx="1" fill="#9900ff" opacity="0.7"/>
+  <!-- Muzzle emitter -->
+  <rect x="114" y="14" width="8" height="24" rx="3" fill="#6600cc" stroke="#9900ff" stroke-width="2"/>
+  <ellipse cx="118" cy="26" rx="3" ry="8" fill="url(#energyGrad)" opacity="0.8"/>
+  <!-- Energy particles -->
+  <circle cx="116" cy="22" r="1.5" fill="#00ffcc" opacity="0.9"/>
+  <circle cx="120" cy="26" r="1.5" fill="#ff00aa" opacity="0.9"/>
+  <circle cx="116" cy="30" r="1.5" fill="#7700ff" opacity="0.9"/>
+  <!-- Grip -->
+  <rect x="24" y="35" width="12" height="22" rx="2" fill="#1a0a2a" stroke="#4400aa" stroke-width="2.5"/>
+  <line x1="26" y1="39" x2="34" y2="39" stroke="#3a0a5a" stroke-width="0.9" opacity="0.7"/>
+  <line x1="26" y1="43" x2="34" y2="43" stroke="#3a0a5a" stroke-width="0.9" opacity="0.7"/>
+  <line x1="26" y1="47" x2="34" y2="47" stroke="#3a0a5a" stroke-width="0.9" opacity="0.7"/>
+  <line x1="26" y1="51" x2="34" y2="51" stroke="#3a0a5a" stroke-width="0.9" opacity="0.7"/>
+  <!-- Power cell -->
+  <rect x="36" y="37" width="8" height="16" rx="2" fill="#2a0a4a" stroke="#6600cc" stroke-width="2"/>
+  <rect x="37" y="39" width="6" height="4" rx="1" fill="#00ffcc" opacity="0.6"/>
+  <rect x="37" y="45" width="6" height="4" rx="1" fill="#7700ff" opacity="0.6"/>
+  <!-- Trigger guard -->
+  <path d="M36 42 Q38 52 48 52 L54 42" fill="none" stroke="#4400aa" stroke-width="2" stroke-linecap="round"/>
+  <!-- Trigger -->
+  <line x1="47" y1="40" x2="45" y2="50" stroke="#6600cc" stroke-width="2.5" stroke-linecap="round"/>
+  <!-- Scope / targeting computer -->
+  <rect x="22" y="10" width="24" height="7" rx="2" fill="#1a0a2a" stroke="#6600cc" stroke-width="1.5"/>
+  <rect x="24" y="12" width="20" height="3" rx="1" fill="url(#energyGrad)" opacity="0.4"/>
+  <circle cx="38" cy="13.5" r="2" fill="#00ffcc" opacity="0.8"/>
+</svg>

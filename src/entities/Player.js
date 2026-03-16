@@ -21,7 +21,7 @@
  */
 
 import Phaser from 'phaser';
-import { PLAYER, KILL_ZONE, WEAPONS } from '../config.js';
+import { PLAYER, KILL_ZONE, KNOCKBACK } from '../config.js';
 import { Weapon } from './Weapon.js';
 
 export class Player extends Phaser.Physics.Arcade.Sprite {
@@ -60,12 +60,16 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
     /** @type {boolean} Le bouton saut était-il déjà pressé ? (pour détecter le front montant) */
     this._jumpPressed = false;
+    this._upPressed = false;
 
     /** @type {Weapon} Arme actuellement équipée */
-    this.currentWeapon = new Weapon('pistol');
+    this.currentWeapon = new Weapon('m1911');
 
     /** @type {boolean} Le bouton tir est-il maintenu ? */
     this._shootHeld = false;
+
+    /** @type {number} Timer de stun (ms) - empêche les inputs */
+    this.stunTimer = 0;
 
     // ── Ajouter le sprite à la scène et à la physique ──
     scene.add.existing(this);
@@ -104,6 +108,17 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       stroke: '#000000',
       strokeThickness: 2,
     }).setOrigin(0.5).setAlpha(0);
+
+    // ── Indicateur Flèche Hors-Ecran ──
+    this.offScreenIndicator = scene.add.graphics()
+      .setDepth(200)
+      .setVisible(false);
+
+    // ── Sprite de l'arme en main ──
+    this.weaponSprite = scene.add.image(x, y, this.currentWeapon.assetKey);
+    this.weaponSprite.setOrigin(0.2, 0.5); // Pivot légèrement vers l'arrière pour la main
+    this.weaponSprite.setScale(1.0);
+    this.weaponSprite.setDepth(this.depth + 1);
   }
 
   /**
@@ -120,12 +135,34 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   handleInput(input) {
     if (!this.isAlive) return;
 
+    // ── Gestion du stun ──
+    if (this.stunTimer > 0) {
+        this.stunTimer -= this.scene.game.loop.delta;
+        // On ralentit moins vite si on est stun (vol plané)
+        this.setVelocityX(this.body.velocity.x * 0.98);
+        this.updateVisuals();
+        return;
+    }
+
     // ── Détection du sol ──
+    const wasGrounded = this.isGrounded;
     this.isGrounded = this.body.blocked.down || this.body.touching.down;
 
     // Reset les sauts quand on est au sol
     if (this.isGrounded) {
       this.jumpsRemaining = PLAYER.MAX_JUMPS;
+      
+      // Effet de squash à l'atterrissage
+      if (!wasGrounded) {
+          this.scene.tweens.add({
+              targets: this,
+              scaleX: 1.2,
+              scaleY: 0.8,
+              duration: 100,
+              yoyo: true,
+              ease: 'Quad.easeOut'
+          });
+      }
     }
 
     // ── Mouvement horizontal ──
@@ -145,11 +182,16 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       }
     }
 
-    // ── Saut (détection de front montant pour éviter le maintien) ──
-    if (input.jump && !this._jumpPressed) {
+    // Effet de fumée en courant
+    if (this.isGrounded && Math.abs(this.body.velocity.x) > 100 && Math.random() < 0.2) {
+        this.createSmoke(this.x, this.y + PLAYER.HEIGHT/2);
+    }
+
+    // ── Saut (détection de front montant sur la touche UP) ──
+    if (input.up && !this._upPressed) {
       this.jump();
     }
-    this._jumpPressed = input.jump;
+    this._upPressed = input.up;
 
     // ── Tir ──
     if (input.shoot) {
@@ -171,6 +213,9 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     if (this.jumpsRemaining > 0) {
       this.setVelocityY(PLAYER.JUMP_FORCE);
       this.jumpsRemaining--;
+
+      // Effet de fumée au saut
+      this.createSmoke(this.x, this.y + PLAYER.HEIGHT/2);
 
       // Petit effet visuel : compression/étirement (squash & stretch)
       this.scene.tweens.add({
@@ -218,25 +263,45 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       }
 
       // Demander à la GameScene de spawner le projectile
-      this.scene.events.emit('fire-projectile', {
+      const fireData = {
         x: fireX,
         y: fireY,
         angle: finalAngle,
         weapon: this.currentWeapon,
         owner: this,
-      });
+      };
+
+      this.scene.events.emit('fire-projectile', fireData);
+
+      // En mode en ligne, on informe aussi le serveur
+      if (this.scene.isOnline && this === this.scene.localPlayer) {
+          this.scene.network.sendFire({
+              x: fireX,
+              y: fireY,
+              angle: finalAngle,
+              weaponId: this.currentWeapon.id,
+              socketId: this.socketId
+          });
+      }
     });
 
     // Effet de muzzle flash
     this.createMuzzleFlash(fireX, fireY);
+    
+    // Éjecter une douille (shell casing)
+    this.createShellCasing(fireX - direction * 10, fireY);
 
-    // Léger recul sur le tireur
-    this.setVelocityX(this.body.velocity.x - direction * 30);
+    // Recul sur le tireur (style Gun Mayhem : propulsion par le tir)
+    const recoilForce = this.currentWeapon.knockbackForce * KNOCKBACK.RECOIL_FACTOR;
+    this.setVelocityX(this.body.velocity.x - direction * recoilForce);
+    
+    // Si on est en l'air, le tir vers le bas ou le haut affecte aussi la vélocité Y
+    // (A venir si on ajoute la visée verticale, pour l'instant recul horizontal uniquement)
 
     // Si l'arme est vide, revenir au pistolet
     if (isEmpty) {
       this.scene.time.delayedCall(200, () => {
-        this.equipWeapon(new Weapon('pistol'));
+        this.equipWeapon(new Weapon('m1911'));
       });
     }
   }
@@ -265,6 +330,55 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   }
 
   /**
+   * Crée une douille éjectée lors du tir.
+   */
+  createShellCasing(x, y) {
+    const direction = this.facingRight ? -1 : 1;
+    const casing = this.scene.add.image(x, y, 'casing_particle');
+    
+    this.scene.physics.add.existing(casing);
+    casing.body.setVelocity(
+        direction * Phaser.Math.Between(50, 150), 
+        Phaser.Math.Between(-100, -200)
+    );
+    casing.body.setAngularVelocity(Phaser.Math.Between(500, 1000));
+    casing.body.setBounce(0.3);
+    
+    // Auto-destruction
+    this.scene.time.delayedCall(1000, () => {
+        if (!casing.active) return;
+        this.scene.tweens.add({
+            targets: casing,
+            alpha: 0,
+            duration: 200,
+            onComplete: () => casing.destroy()
+        });
+    });
+  }
+
+  /**
+   * Crée un petit nuage de fumée.
+   */
+  createSmoke(x, y) {
+    if (!this.scene.textures.exists('smoke_particle')) return;
+    
+    const smoke = this.scene.add.image(x, y, 'smoke_particle')
+        .setScale(Phaser.Math.FloatBetween(0.4, 0.8))
+        .setAlpha(0.6)
+        .setDepth(this.depth - 1);
+        
+    this.scene.tweens.add({
+        targets: smoke,
+        y: y - 20,
+        x: x + Phaser.Math.Between(-10, 10),
+        alpha: 0,
+        scale: 1.2,
+        duration: 400,
+        onComplete: () => smoke.destroy()
+    });
+  }
+
+  /**
    * Équipe une nouvelle arme.
    * 
    * @param {Weapon} weapon - La nouvelle arme à équiper
@@ -272,8 +386,13 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   equipWeapon(weapon) {
     this.currentWeapon = weapon;
 
+    // Mettre à jour le sprite de l'arme
+    if (this.scene.textures.exists(weapon.assetKey)) {
+        this.weaponSprite.setTexture(weapon.assetKey);
+    }
+
     // Afficher le nom de l'arme brièvement si ce n'est pas le pistolet
-    if (weapon.type !== 'pistol') {
+    if (weapon.category !== 'Pistol') {
       this.weaponText.setText(weapon.displayName);
       this.weaponText.setAlpha(1);
       this.scene.tweens.add({
@@ -309,7 +428,73 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     if (this.isInvincible) {
       this.setAlpha(Math.sin(this.scene.time.now * 0.01) * 0.3 + 0.7);
     } else {
-      this.setAlpha(1);
+      this.alpha = 1;
+    }
+
+    // -- Mise à jour de la position de l'arme --
+    if (this.weaponSprite) {
+        const direction = this.facingRight ? 1 : -1;
+        // Position au niveau de la "main" (milieu du corps, décalé vers l'avant)
+        this.weaponSprite.setPosition(this.x + (direction * 5), this.y + 2);
+        this.weaponSprite.setFlipX(!this.facingRight);
+        this.weaponSprite.setVisible(this.isAlive);
+        
+        // Petit angle selon si on bouge ou saute
+        if (!this.isGrounded) {
+            this.weaponSprite.setAngle(direction * 15);
+        } else if (Math.abs(this.body.velocity.x) > 10) {
+            this.weaponSprite.setAngle(direction * (Math.sin(this.scene.time.now * 0.01) * 5));
+        } else {
+            this.weaponSprite.setAngle(0);
+        }
+
+        // Si on regarde à gauche, on décale l'origine pour que la rotation/flip soit correcte
+        this.weaponSprite.setOrigin(this.facingRight ? 0.2 : 0.8, 0.5);
+    }
+
+    // -- Gestion de la flèche hors-écran --
+    const margin = 30; // Marge du bord de l'écran (pixels)
+    const isOutLeft = this.x < 0;
+    const isOutRight = this.x > 1280; // GAME_WIDTH
+    const isOutTop = this.y < 0;
+    const isOutBottom = this.y > 720; // GAME_HEIGHT
+    
+    if ((isOutLeft || isOutRight || isOutTop || isOutBottom) && this.isAlive) {
+        this.offScreenIndicator.setVisible(true);
+        this.nameTag.setVisible(false);
+        this.percentText.setVisible(false);
+        this.weaponText.setVisible(false);
+
+        // Clamp les coordonnées sur les bords de l'écran visible
+        let indX = Phaser.Math.Clamp(this.x, margin, 1280 - margin);
+        let indY = Phaser.Math.Clamp(this.y, margin, 720 - margin);
+        
+        // Calculer l'angle vers le vrai joueur
+        const angle = Phaser.Math.Angle.Between(indX, indY, this.x, this.y);
+        
+        this.offScreenIndicator.clear();
+        this.offScreenIndicator.fillStyle(PLAYER.COLORS[this.playerIndex], 1);
+        this.offScreenIndicator.lineStyle(3, 0x000000, 1);
+        
+        this.offScreenIndicator.save();
+        this.offScreenIndicator.translateCanvas(indX, indY);
+        this.offScreenIndicator.rotateCanvas(angle);
+        
+        // Dessiner le triangle (pointe vers la droite / vers l'angle)
+        this.offScreenIndicator.beginPath();
+        this.offScreenIndicator.moveTo(20, 0); // Pointe
+        this.offScreenIndicator.lineTo(-15, -12);
+        this.offScreenIndicator.lineTo(-15, 12);
+        this.offScreenIndicator.closePath();
+        this.offScreenIndicator.fillPath();
+        this.offScreenIndicator.strokePath();
+        
+        this.offScreenIndicator.restore();
+    } else {
+        this.offScreenIndicator.setVisible(false);
+        this.nameTag.setVisible(this.isAlive);
+        this.percentText.setVisible(this.isAlive);
+        this.weaponText.setVisible(this.isAlive);
     }
   }
 
@@ -350,28 +535,51 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   }
 
   /**
-   * Réapparaît à un point de spawn aléatoire.
-   * Temporairement invincible.
-   * Revient au pistolet de base.
+   * Réapparaît en tombant du ciel.
+   * On prend le X d'un point de spawn aléatoire mais on le place au-dessus de l'écran.
    */
   respawn() {
-    const arenaConfig = this.scene.arenaConfig;
-    const spawnPoints = arenaConfig.spawnPoints;
+    const spawnPoints = this.scene.arenaConfig.spawnPoints;
     const spawn = Phaser.Utils.Array.GetRandom(spawnPoints);
 
-    this.setPosition(spawn.x, spawn.y);
+    // Positionner au-dessus de l'écran (Y négatif)
+    this.setPosition(spawn.x, -100);
+    
+    // Reset physique
     this.setVelocity(0, 0);
+    this.body.setAllowGravity(true);
+    
     this.knockbackPercent = 0;
     this.jumpsRemaining = PLAYER.MAX_JUMPS;
     this.isAlive = true;
 
     // Revenir au pistolet
-    this.currentWeapon = new Weapon('pistol');
+    this.currentWeapon = new Weapon('m1911');
 
-    // Invincibilité temporaire
+    // Invincibilité temporaire (plus longue pour couvrir la chute)
     this.isInvincible = true;
-    this.scene.time.delayedCall(PLAYER.RESPAWN_INVINCIBILITY_MS, () => {
+    this.scene.time.delayedCall(PLAYER.RESPAWN_INVINCIBILITY_MS + 1000, () => {
       this.isInvincible = false;
+    });
+
+    // Effet visuel : Particules de traînée pendant la chute
+    const trail = this.scene.add.particles(0, 0, 'impact_particle', {
+        follow: this,
+        speed: { min: 20, max: 50 },
+        scale: { start: 0.6, end: 0 },
+        alpha: { start: 0.5, end: 0 },
+        lifespan: 400,
+        tint: PLAYER.COLORS[this.playerIndex],
+        frequency: 50
+    });
+
+    // Détruire la traînée une fois au sol
+    this.scene.time.addEvent({
+        delay: 100,
+        repeat: 50,
+        callback: () => {
+            if (this.isGrounded || !this.isAlive) trail.destroy();
+        }
     });
   }
 
@@ -386,6 +594,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.nameTag.setVisible(false);
     this.percentText.setVisible(false);
     this.weaponText.setVisible(false);
+    if (this.offScreenIndicator) this.offScreenIndicator.setVisible(false);
+    if (this.weaponSprite) this.weaponSprite.setVisible(false);
 
     this.scene.events.emit('player-eliminated', {
       player: this,
@@ -399,6 +609,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     if (this.nameTag) this.nameTag.destroy();
     if (this.percentText) this.percentText.destroy();
     if (this.weaponText) this.weaponText.destroy();
+    if (this.offScreenIndicator) this.offScreenIndicator.destroy();
+    if (this.weaponSprite) this.weaponSprite.destroy();
     super.destroy(fromScene);
   }
 }

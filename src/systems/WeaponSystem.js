@@ -13,7 +13,8 @@
  */
 
 import Phaser from 'phaser';
-import { WEAPONS, WEAPON_SPAWN } from '../config.js';
+import { WEAPON_SPAWN } from '../config.js';
+import { WEAPONS_DATA } from '../data/weaponsData.js';
 import { Weapon } from '../entities/Weapon.js';
 
 export class WeaponSystem {
@@ -51,10 +52,12 @@ export class WeaponSystem {
    * @param {number} time - Temps actuel (ms)
    */
   update(time) {
-    // Vérifier si c'est l'heure d'un nouveau spawn
-    if (time >= this._nextSpawnTime && this.weaponPickups.countActive() < WEAPON_SPAWN.MAX_ON_MAP) {
-      this.spawnRandomWeapon();
-      this._nextSpawnTime = time + WEAPON_SPAWN.INTERVAL;
+    // Vérifier si c'est l'heure d'un nouveau spawn (Uniquement en LOCAL)
+    if (!this.scene.isOnline) {
+      if (time >= this._nextSpawnTime && this.weaponPickups.countActive() < WEAPON_SPAWN.MAX_ON_MAP) {
+        this.spawnRandomWeapon();
+        this._nextSpawnTime = time + WEAPON_SPAWN.INTERVAL;
+      }
     }
 
     // Animer les armes au sol (flottement)
@@ -75,53 +78,62 @@ export class WeaponSystem {
 
   /**
    * Fait apparaître une arme aléatoire sur la map.
-   * Choisit un emplacement et un type d'arme aléatoires.
    */
   spawnRandomWeapon() {
-    // Choisir un type d'arme aléatoire (pas le pistolet)
-    const weaponTypes = Object.keys(WEAPONS).filter(t => t !== 'pistol');
-    const type = Phaser.Utils.Array.GetRandom(weaponTypes);
-    const config = WEAPONS[type];
+    // Choisir une arme aléatoire (pas le m1911 initial)
+    const weaponIds = Object.keys(WEAPONS_DATA).filter(id => id !== 'm1911');
+    const id = Phaser.Utils.Array.GetRandom(weaponIds);
+    const config = WEAPONS_DATA[id];
 
     // Position aléatoire au-dessus d'une plateforme
-    const arenaConfig = this.scene.arenaConfig;
-    const platform = Phaser.Utils.Array.GetRandom(arenaConfig.platforms);
+    const platform = Phaser.Utils.Array.GetRandom(this.scene.arenaConfig.platforms);
     const x = platform.x + Phaser.Math.Between(-platform.width / 3, platform.width / 3);
-    const y = platform.y - 50;
+    const y = platform.y - 60;
 
-    // Créer le sprite pickup
-    const pickup = this.scene.add.sprite(x, y, `weapon_${type}`);
-    this.scene.physics.add.existing(pickup, false);
-    pickup.body.setAllowGravity(false);
-    pickup.body.setSize(32, 32);
-    pickup.setData('weaponType', type);
+    // 1. La boîte de pickup (texture générée dans BootScene)
+    const catKey = config.category.toLowerCase().replace(' ', '_');
+    const box = this.scene.add.sprite(x, y, `pickup_box_${catKey}`);
+    this.scene.physics.add.existing(box, false);
+    box.body.setAllowGravity(false);
+    box.body.setSize(36, 36);
+    box.setData('weaponId', id);
+
+    // 2. Le sprite de l'arme (SVG) par-dessus
+    const weaponSprite = this.scene.add.image(x, y, config.assetKey);
+    weaponSprite.setScale(0.8);
+    // On l'oriente un peu pour le style
+    weaponSprite.setAngle(-15);
 
     // Label au-dessus
-    const label = this.scene.add.text(x, y - 25, config.displayName, {
+    const label = this.scene.add.text(x, y - 35, config.displayName, {
       fontFamily: 'Outfit',
-      fontSize: '11px',
+      fontSize: '12px',
+      fontStyle: 'bold',
       color: '#ffffff',
       stroke: '#000000',
-      strokeThickness: 2,
+      strokeThickness: 3,
     }).setOrigin(0.5);
 
-    // Stocker les données visuelles
-    this.pickupData.set(pickup, {
+    // Stocker les données
+    this.pickupData.set(box, {
       baseY: y,
       label,
-      type,
+      weaponSprite,
+      id,
     });
 
-    this.weaponPickups.add(pickup);
+    this.weaponPickups.add(box);
 
-    // Animation d'apparition
-    pickup.setScale(0);
+    // Animations
+    box.setScale(0);
+    weaponSprite.setScale(0);
     this.scene.tweens.add({
-      targets: pickup,
-      scale: 1,
+      targets: [box, weaponSprite],
+      scale: 0.8,
       duration: 300,
       ease: 'Back.easeOut',
     });
+    
     label.setAlpha(0);
     this.scene.tweens.add({
       targets: label,
@@ -129,11 +141,50 @@ export class WeaponSystem {
       duration: 300,
       delay: 100,
     });
+  }
 
-    // Auto-despawn après un certain temps
-    this.scene.time.delayedCall(WEAPON_SPAWN.LIFETIME, () => {
-      this.despawnPickup(pickup);
+  /**
+   * Fait apparaître une arme spécifique à une position donnée (appelé par le réseau).
+   */
+  spawnSpecificWeapon(x, y, weaponId, spawnId) {
+    const config = WEAPONS_DATA[weaponId];
+    if (!config) return;
+
+    // 1. La boîte de pickup
+    const catKey = config.category.toLowerCase().replace(' ', '_');
+    const box = this.scene.add.sprite(x, y, `pickup_box_${catKey}`);
+    this.scene.physics.add.existing(box, false);
+    box.body.setAllowGravity(false);
+    box.body.setSize(36, 36);
+    box.setData('weaponId', weaponId);
+    box.setData('spawnId', spawnId);
+
+    // 2. Le sprite de l'arme
+    const weaponSprite = this.scene.add.image(x, y, config.assetKey);
+    weaponSprite.setScale(0.8);
+    weaponSprite.setAngle(-15);
+
+    // Label
+    const label = this.scene.add.text(x, y - 35, config.displayName, {
+      fontFamily: 'Outfit', fontSize: '12px', fontStyle: 'bold', color: '#ffffff',
+      stroke: '#000000', strokeThickness: 3,
+    }).setOrigin(0.5);
+
+    this.pickupData.set(box, { baseY: y, label, weaponSprite, id: weaponId, spawnId });
+    this.weaponPickups.add(box);
+
+    // Animations d'entrée
+    [box, weaponSprite].forEach(obj => {
+        obj.setScale(0);
+        this.scene.tweens.add({ targets: obj, scale: 0.8, duration: 300, ease: 'Back.easeOut' });
     });
+  }
+
+  /**
+   * Trouve un pickup par son ID de spawn.
+   */
+  findPickupById(spawnId) {
+    return this.weaponPickups.getChildren().find(p => p.getData('spawnId') === spawnId);
   }
 
   /**
@@ -145,23 +196,32 @@ export class WeaponSystem {
   onPickup(player, pickup) {
     if (!pickup.active || !player.isAlive) return;
 
-    const weaponType = pickup.getData('weaponType');
-    const newWeapon = new Weapon(weaponType);
+    // Si on est en ligne, seul le joueur LOCAL déclenche l'envoi au serveur
+    if (this.scene.isOnline) {
+        if (player !== this.scene.localPlayer) return;
 
-    // Équiper l'arme
-    player.equipWeapon(newWeapon);
+        const weaponId = pickup.getData('weaponId');
+        const spawnId = pickup.getData('spawnId');
 
-    // Effet visuel de ramassage
-    this.createPickupEffect(pickup.x, pickup.y, weaponType);
+        // On envoie au serveur, qui nous répondra (par mesure de sécurité, on ne ramasse pas tout de suite localement)
+        this.scene.network.sendWeaponPickup({
+            socketId: this.scene.network.socket.id,
+            weaponId: weaponId,
+            spawnId: spawnId
+        });
+        
+        // On détruit localement pour la réactivité (le serveur confirmera)
+        this.despawnPickup(pickup);
+    } else {
+        // Mode local classique
+        const weaponId = pickup.getData('weaponId');
+        const newWeapon = new Weapon(weaponId);
 
-    // Émettre l'événement
-    this.scene.events.emit('weapon-pickup', {
-      player,
-      weapon: newWeapon,
-    });
-
-    // Nettoyer le pickup
-    this.despawnPickup(pickup);
+        player.equipWeapon(newWeapon);
+        this.createPickupEffect(pickup.x, pickup.y, newWeapon.category);
+        this.scene.events.emit('weapon-pickup', { player, weapon: newWeapon });
+        this.despawnPickup(pickup);
+    }
   }
 
   /**
@@ -173,14 +233,16 @@ export class WeaponSystem {
     if (!pickup.active) return;
 
     const data = this.pickupData.get(pickup);
-    if (data && data.label) {
-      data.label.destroy();
+    if (data) {
+        if (data.label) data.label.destroy();
+        if (data.weaponSprite) data.weaponSprite.destroy();
     }
     this.pickupData.delete(pickup);
 
     pickup.setActive(false);
     pickup.setVisible(false);
     pickup.body.enable = false;
+    pickup.destroy(); // Détruire l'objet physique aussi
   }
 
   /**
@@ -190,21 +252,27 @@ export class WeaponSystem {
    * @param {number} y
    * @param {string} weaponType
    */
-  createPickupEffect(x, y, weaponType) {
-    const colorMap = {
-      shotgun: 0xf97316,
-      rocket: 0xef4444,
-      smg: 0x38bdf8,
+  createPickupEffect(x, y, category) {
+    const categoryColors = {
+        'Pistol': 0xfbbf24,
+        'Shotgun': 0xf97316,
+        'Assault Rifle': 0x10b981,
+        'SMG': 0x38bdf8,
+        'Sniper': 0xef4444,
+        'Special': 0xa855f7,
+        'LMG': 0x6366f1
     };
+
+    const color = categoryColors[category] || 0xfbbf24;
 
     this.scene.add.particles(x, y, 'impact_particle', {
       speed: { min: 50, max: 150 },
       angle: { min: 0, max: 360 },
-      scale: { start: 0.6, end: 0 },
-      lifespan: 300,
-      tint: colorMap[weaponType] || 0xfbbf24,
+      scale: { start: 0.8, end: 0 },
+      lifespan: 400,
+      tint: color,
       blendMode: 'ADD',
       emitting: false,
-    }).explode(8);
+    }).explode(12);
   }
 }

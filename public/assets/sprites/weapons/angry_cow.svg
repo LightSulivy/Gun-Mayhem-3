@@ -1,0 +1,44 @@
+<svg viewBox="0 0 128 64" xmlns="http://www.w3.org/2000/svg">
+  <!-- Barrel - thick bull barrel -->
+  <rect x="58" y="13" width="60" height="16" rx="3" fill="#8a8a8a" stroke="#0d0d0d" stroke-width="2.5" stroke-linejoin="round"/>
+  <!-- Barrel underlug (heavy profile) -->
+  <rect x="64" y="25" width="54" height="8" rx="2" fill="#757575" stroke="#0d0d0d" stroke-width="2"/>
+  <!-- Barrel top rib -->
+  <rect x="64" y="12" width="52" height="3" rx="1" fill="#aaa"/>
+  <!-- Muzzle face -->
+  <rect x="115" y="13" width="4" height="16" rx="1" fill="#555" stroke="#0d0d0d" stroke-width="1.5"/>
+  <!-- Frame body -->
+  <path d="M24 14 L62 14 L62 48 L24 48 Z" fill="#8a8a8a" stroke="#0d0d0d" stroke-width="2.5" stroke-linejoin="round"/>
+  <!-- Cylinder -->
+  <circle cx="46" cy="30" r="18" fill="#8a8a8a" stroke="#0d0d0d" stroke-width="2.5"/>
+  <circle cx="46" cy="30" r="14" fill="#767676" stroke="#0d0d0d" stroke-width="1.5"/>
+  <!-- 6 chambers at r=8 from center (46,30) -->
+  <circle cx="54" cy="30" r="4" fill="#555" stroke="#0d0d0d" stroke-width="1"/>
+  <circle cx="50" cy="37" r="4" fill="#555" stroke="#0d0d0d" stroke-width="1"/>
+  <circle cx="42" cy="37" r="4" fill="#555" stroke="#0d0d0d" stroke-width="1"/>
+  <circle cx="38" cy="30" r="4" fill="#555" stroke="#0d0d0d" stroke-width="1"/>
+  <circle cx="42" cy="23" r="4" fill="#555" stroke="#0d0d0d" stroke-width="1"/>
+  <circle cx="50" cy="23" r="4" fill="#555" stroke="#0d0d0d" stroke-width="1"/>
+  <!-- Cylinder center pin -->
+  <circle cx="46" cy="30" r="2.5" fill="#444" stroke="#0d0d0d" stroke-width="1"/>
+  <!-- Trigger guard -->
+  <path d="M36 38 Q38 53 50 53 L60 38" fill="none" stroke="#0d0d0d" stroke-width="2.5" stroke-linecap="round"/>
+  <!-- Trigger -->
+  <line x1="49" y1="36" x2="47" y2="51" stroke="#3a3a3a" stroke-width="3.5" stroke-linecap="round"/>
+  <!-- Grip - wood -->
+  <path d="M24 28 L34 28 L31 62 L12 62 L10 46 Z" fill="#3d2b1f" stroke="#0d0d0d" stroke-width="2.5" stroke-linejoin="round"/>
+  <!-- Grip checkering -->
+  <line x1="12" y1="34" x2="30" y2="34" stroke="#5a4030" stroke-width="0.9"/>
+  <line x1="12" y1="38" x2="30" y2="38" stroke="#5a4030" stroke-width="0.9"/>
+  <line x1="12" y1="42" x2="29" y2="42" stroke="#5a4030" stroke-width="0.9"/>
+  <line x1="12" y1="46" x2="28" y2="46" stroke="#5a4030" stroke-width="0.9"/>
+  <line x1="12" y1="50" x2="27" y2="50" stroke="#5a4030" stroke-width="0.9"/>
+  <line x1="12" y1="54" x2="26" y2="54" stroke="#5a4030" stroke-width="0.9"/>
+  <line x1="12" y1="58" x2="25" y2="58" stroke="#5a4030" stroke-width="0.9"/>
+  <!-- Hammer -->
+  <path d="M20 14 L24 14 L24 26 L20 24 Z" fill="#757575" stroke="#0d0d0d" stroke-width="2"/>
+  <!-- Rear sight -->
+  <rect x="22" y="12" width="9" height="3" rx="0.5" fill="#222" stroke="#0d0d0d" stroke-width="1.5"/>
+  <!-- Front sight -->
+  <rect x="116" y="11" width="4" height="3" rx="0.5" fill="#222" stroke="#0d0d0d" stroke-width="1.5"/>
+</svg>
